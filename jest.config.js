@@ -8,6 +8,7 @@
 // dependencies change), un-ignore its whole private dependency tree so
 // babel.config.js can transform whichever ones need it.
 module.exports = {
+  collectCoverageFrom: ["src/services/**/*.js"],
   // @noble/hashes, @noble/ed25519, and uint8array-extras (transitive
   // dependencies of @stellar/stellar-sdk, some hoisted to the top level,
   // some nested under the SDK's own node_modules) are ESM-only. Anchored at

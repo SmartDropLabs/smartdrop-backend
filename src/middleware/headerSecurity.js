@@ -36,6 +36,10 @@ function headerSecurityMiddleware(_req, res, next) {
   // Enforce HSTS and clickjacking protection for all responses (#653, #711)
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('X-Frame-Options', 'DENY');
+  // Stop browsers from MIME-sniffing a response into an executable type (#839).
+  // helmet sends this too, but this middleware runs on every response whatever
+  // helmet is configured to do.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   next();
 }

@@ -120,4 +120,21 @@ describe('Middleware fixes (#709, #710, #711, #712)', () => {
       expect(res.body.error.request_id).toBe('corr-12345');
     });
   });
+
+  describe('#839 X-Content-Type-Options', () => {
+    it('sets nosniff on every response', () => {
+      const res = createMockRes();
+      const next = jest.fn();
+      headerSecurityMiddleware({}, res, next);
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(next).toHaveBeenCalled();
+    });
+
+    it('does not depend on helmet: nosniff is set even when helmet has not run', () => {
+      const res = createMockRes();
+      headerSecurityMiddleware({}, res, jest.fn());
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['x-frame-options']).toBe('DENY');
+    });
+  });
 });

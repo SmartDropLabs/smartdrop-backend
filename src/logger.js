@@ -22,6 +22,22 @@ const getLogLevel = () => {
 const logFormat = process.env.LOG_FORMAT || 'json';
 const useJsonFormat = logFormat !== 'pretty';
 
+// ==================== LOG SAMPLING ====================
+// #734 — high-volume info/debug logs can be sampled down to reduce overload.
+// Warn/error are never sampled. Set LOG_SAMPLE_RATE=0.1 to keep 10% of
+// info/debug lines. Default 1.0 keeps everything.
+const logSampleRate = (() => {
+  const raw = parseFloat(process.env.LOG_SAMPLE_RATE);
+  return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : 1;
+})();
+
+const samplingFormat = winston.format((info) => {
+  if (logSampleRate < 1 && (info.level === 'info' || info.level === 'debug')) {
+    if (Math.random() >= logSampleRate) return false;
+  }
+  return info;
+});
+
 // ==================== REQUEST CONTEXT ====================
 const requestIdFormat = winston.format((info) => {
   const store = requestContext.getStore();
@@ -47,6 +63,7 @@ const errorTrackerFormat = winston.format((info) => {
 
 // ==================== BASE FORMATS ====================
 const baseFormats = [
+  samplingFormat(),
   winston.format.timestamp({ format: () => nowIso() }),
   winston.format.errors({ stack: true }),
   requestIdFormat(),

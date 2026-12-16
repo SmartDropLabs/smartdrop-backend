@@ -187,6 +187,55 @@ async function deleteRecords(records) {
 }
 
 /**
+ * Format a byte count as a human-readable size string.
+ *
+ * @param {number} bytes
+ * @returns {string}
+ */
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'unknown';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Build a dry-run report grouping records by table (#740).
+ *
+ * @param {Array<string>} records - Expired record keys
+ * @returns {Promise<Object>} Report with per-table counts and total size
+ */
+async function buildDryRunReport(records) {
+  const counts = new Map();
+  for (const key of records) {
+    const name = String(key).split(':')[0];
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+
+  let totalBytes = 0;
+  let sizeKnown = records.length === 0;
+  const redis = cache.getClient();
+  if (redis) {
+    for (const key of records) {
+      try {
+        const usage = await redis.memory('USAGE', key);
+        if (typeof usage === 'number') {
+          totalBytes += usage;
+          sizeKnown = true;
+        }
+      } catch {
+        // MEMORY USAGE may be unsupported; fall through
+      }
+    }
+  }
+
+  return {
+    tables: [...counts.entries()].map(([name, toDelete]) => ({ name, toDelete })),
+    totalSize: sizeKnown ? formatBytes(totalBytes) : 'unknown',
+  };
+}
+
+/**
  * Run data retention policies with optional dry-run mode (#632).
  *
  * @param {boolean|Object} [dryRunOrOptions=false] - When true, computes records without deleting
@@ -197,12 +246,14 @@ async function runRetention(dryRunOrOptions = false) {
   const toDelete = await findExpired();
 
   if (dryRun) {
-    logger.info(`Retention dry-run: would delete ${toDelete.length} records`);
+    const report = await buildDryRunReport(toDelete);
+    logger.info(`Retention dry-run: would delete ${toDelete.length} records`, report);
     console.log(`Would delete ${toDelete.length} records`);
     return {
       dryRun: true,
       count: toDelete.length,
       wouldDelete: toDelete,
+      report,
     };
   }
 
@@ -227,5 +278,7 @@ module.exports = {
   cleanupExpiredRecordIndexes,
   findExpired,
   deleteRecords,
+  buildDryRunReport,
+  formatBytes,
   runRetention,
 };

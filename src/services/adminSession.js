@@ -490,6 +490,18 @@ async function enforceConcurrentSessionLimit(adminId, maxSessions = MAX_CONCURRE
   }
 }
 
+/**
+ * #737 — regenerate the session ID on login to prevent session fixation.
+ * Destroys any pre-login session, then issues a fresh session record whose id
+ * is always newly generated (see generateSessionId / createSession).
+ */
+async function login(adminId, oldSessionId = null, options = {}) {
+  if (oldSessionId) {
+    await revokeSession(oldSessionId);
+  }
+  return createSession(adminId, options);
+}
+
 module.exports = {
   ACTIVE_INDEX_KEY,
   AUDIT_HISTORY_MAX,
@@ -507,4 +519,5 @@ module.exports = {
   validateSession,
   invalidateOldestSession,
   enforceConcurrentSessionLimit,
+  login,
 };

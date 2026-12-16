@@ -8,6 +8,7 @@ Thank you for your interest in contributing! This document provides guidelines f
 - [Development Setup](#development-setup)
 - [Running Tests](#running-tests)
 - [Code Style and Linting](#code-style-and-linting)
+- [CSRF Cookie / Header Pair](#csrf-cookie--header-pair)
 - [Database Migrations](#database-migrations)
 - [Git Workflow](#git-workflow)
 - [Pull Request Guidelines](#pull-request-guidelines)
@@ -158,6 +159,18 @@ npx @redocly/cli lint openapi.yaml
 - **Variable naming**: camelCase for variables and functions, snake_case for database columns
 - **Comments**: Use JSDoc for complex functions; inline comments for non-obvious logic
 - **Error handling**: Always provide descriptive error messages; include request IDs in logs
+
+## CSRF Cookie / Header Pair
+
+State-changing requests use a double-submit CSRF token (`src/middleware/csrf.js`):
+
+| Piece | Name | Notes |
+|---|---|---|
+| Cookie | `csrf-token` | Set by `GET /csrf-token` (also `POST` responses may rotate it). `HttpOnly`, `SameSite=Strict`, `Secure` in production |
+| Request header | `X-CSRF-Token` (or `X-XSRF-Token`) | Clients must echo the token here. Never send the token in the query string |
+| Response body | `csrf_token` | JSON field returned by the token endpoint |
+
+Fetch a token first, then send it on every unsafe method (`POST`/`PUT`/`PATCH`/`DELETE`). Requests authenticated only via `Authorization` / `X-API-Key` are exempt (browsers cannot attach those cross-site).
 
 ## Database Migrations
 

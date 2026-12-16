@@ -242,19 +242,29 @@ async function getPrice(assetCode, issuer = null) {
       const ageMinutes = ageMs / 60000;
       const isStale = ageMinutes > config.price.staleThresholdMinutes;
 
-      return {
-        asset_code: assetCode,
-        issuer: issuer || null,
-        price_usd: cached.price,
-        source: cached.source,
-        fetched_at: new Date(cached.fetchedAt).toISOString(),
-        is_stale: isStale,
-        stale_warning: isStale
-          ? `Price is ${ageMinutes.toFixed(1)} minutes old (threshold: ${config.price.staleThresholdMinutes} min)`
-          : null,
-        sources_attempted: cached.sourcesAttempted || [],
-        redis_unavailable: false,
-      };
+      // #738 — reject stale cached prices instead of serving them; fall
+      // through to a fresh fetch from the upstream sources.
+      if (!isStale) {
+        return {
+          asset_code: assetCode,
+          issuer: issuer || null,
+          price_usd: cached.price,
+          source: cached.source,
+          fetched_at: new Date(cached.fetchedAt).toISOString(),
+          is_stale: isStale,
+          stale_warning: isStale
+            ? `Price is ${ageMinutes.toFixed(1)} minutes old (threshold: ${config.price.staleThresholdMinutes} min)`
+            : null,
+          sources_attempted: cached.sourcesAttempted || [],
+          redis_unavailable: false,
+        };
+      }
+      logger.warn('Rejecting stale cached price', {
+        assetCode,
+        issuer,
+        ageMinutes: ageMinutes.toFixed(1),
+        thresholdMinutes: config.price.staleThresholdMinutes,
+      });
     }
   } catch (err) {
     logger.warn('Cache read failed, falling back to source fetch', { error: err.message });
@@ -289,9 +299,10 @@ async function doFetchFreshPrice(assetCode, issuer = null, redisUnavailable = fa
   if (aggregatedPrice === null) {
     logger.warn('No price sources available', { assetCode, issuer });
     // Failover: every source failed, so serve the last known good price
-    // rather than nothing, flagged stale.
+    // rather than nothing, flagged stale — but only if it is not itself
+    // past the staleness threshold (#738).
     const lastKnownGood = await readLastKnownGood(assetCode, issuer);
-    if (lastKnownGood) {
+    if (lastKnownGood && !isPriceStale(lastKnownGood)) {
       return {
         asset_code: assetCode,
         issuer: issuer || null,
@@ -305,6 +316,9 @@ async function doFetchFreshPrice(assetCode, issuer = null, redisUnavailable = fa
         quorum_met: false,
         anomalous: false,
       };
+    }
+    if (lastKnownGood) {
+      logger.warn('Rejecting stale last-known-good price', { assetCode, issuer });
     }
     return {
       asset_code: assetCode,

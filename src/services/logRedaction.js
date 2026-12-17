@@ -116,6 +116,7 @@ const PII_PATTERNS = [
 // patterns, in the order given. Empty by default, so behaviour is unchanged
 // until rules are set.
 let customRules = [];
+const routeRedactionFields = new Map();
 
 function compileRule(rule) {
   if (!rule || typeof rule !== 'object') {
@@ -150,6 +151,27 @@ function setCustomRedactionRules(rules) {
 
 function getCustomRedactionRules() {
   return customRules.map(({ name, pattern, replacement }) => ({ name, pattern, replacement }));
+}
+
+/**
+ * Register additional fields to redact for a route.
+ * Registrations for the same route are combined.
+ * @param {string} route
+ * @param {string[]} fields
+ */
+function registerRedactionFields(route, fields) {
+  if (typeof route !== 'string' || route.trim() === '') {
+    throw new Error('registerRedactionFields needs a non-empty route');
+  }
+  if (!Array.isArray(fields) || fields.some((field) => typeof field !== 'string' || field.trim() === '')) {
+    throw new Error('registerRedactionFields expects an array of non-empty field names');
+  }
+
+  const registeredFields = routeRedactionFields.get(route) || new Set();
+  for (const field of fields) {
+    registeredFields.add(normKey(field));
+  }
+  routeRedactionFields.set(route, registeredFields);
 }
 
 function redactPii(value) {
@@ -187,17 +209,17 @@ function redactValue(value, key) {
 // redacted by shape/key rather than blanket-replacing the whole structure with
 // `[REDACTED]` — which would also lose the `whsec_****` partial reveal.
 // Bodies, cookies, passwords, and authorization headers are always redacted entirely.
-function redactSensitiveValue(value, key, seen) {
+function redactSensitiveValue(value, key, seen, extraFields) {
   if (isEntirelyRedactedKey(key)) return '[REDACTED]';
   if (typeof value === 'string') return redactValue(value, key);
   if (Array.isArray(value)) {
     return value.map((el) => {
       if (typeof el === 'string') return redactValue(el, key);
-      if (el && typeof el === 'object') return redact(el, seen);
+      if (el && typeof el === 'object') return redact(el, seen, extraFields);
       return el;
     });
   }
-  if (value && typeof value === 'object') return redact(value, seen);
+  if (value && typeof value === 'object') return redact(value, seen, extraFields);
   return '[REDACTED]';
 }
 
@@ -208,7 +230,7 @@ function redactSensitiveValue(value, key, seen) {
 // resolves to the already-built clone instead of looping forever or (as a
 // mutate-in-place approach would) returning the original, still-unredacted
 // node.
-function redact(node, seen) {
+function redact(node, seen, extraFields) {
   if (!node || typeof node !== 'object') return node;
   if (seen.has(node)) return seen.get(node);
 
@@ -219,7 +241,7 @@ function redact(node, seen) {
       if (typeof el === 'string') {
         result.push(scanString(el));
       } else if (el && typeof el === 'object') {
-        result.push(redact(el, seen));
+        result.push(redact(el, seen, extraFields));
       } else {
         result.push(el);
       }
@@ -236,12 +258,12 @@ function redact(node, seen) {
   for (const key of Object.keys(node)) {
     const val = node[key];
 
-    if (isSensitiveKey(key)) {
-      result[key] = redactSensitiveValue(val, key, seen);
+    if (isSensitiveKey(key) || extraFields.has(normKey(key))) {
+      result[key] = redactSensitiveValue(val, key, seen, extraFields);
     } else if (typeof val === 'string') {
       result[key] = scanString(val);
     } else if (val && typeof val === 'object') {
-      result[key] = redact(val, seen);
+      result[key] = redact(val, seen, extraFields);
     }
   }
   return result;
@@ -250,7 +272,11 @@ function redact(node, seen) {
 function redactInfo(info) {
   // Track visited objects (original -> clone) to avoid infinite recursion
   // on circular structures.
-  return redact(info, new Map());
+  const route = info && typeof info === 'object'
+    ? (typeof info.route === 'string' ? info.route : info.route && info.route.path)
+    : null;
+  const extraFields = routeRedactionFields.get(route) || new Set();
+  return redact(info, new Map(), extraFields);
 }
 
 const redactFormat = winston.format(redactInfo);
@@ -263,4 +289,5 @@ module.exports = {
   redactPii,
   setCustomRedactionRules,
   getCustomRedactionRules,
+  registerRedactionFields,
 };

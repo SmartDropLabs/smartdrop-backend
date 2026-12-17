@@ -48,7 +48,7 @@ function isTransientError(err) {
   // AppError status code checks
   if (err instanceof AppError || typeof err.statusCode === 'number') {
     const status = err.statusCode || err.status;
-    if (status === 429) return true; // Rate limit is transient
+    if (status === 429 || status === 408) return true; // Rate limit / request timeout are transient
     if (status >= 400 && status < 500) return false; // 4xx client errors are permanent
     if (status >= 500) return true; // 5xx server errors are transient
   }
@@ -56,7 +56,7 @@ function isTransientError(err) {
   // Axios or HTTP response status checks
   if (err.response && typeof err.response.status === 'number') {
     const status = err.response.status;
-    if (status === 429) return true;
+    if (status === 429 || status === 408) return true;
     if (status >= 400 && status < 500) return false;
     if (status >= 500) return true;
   }
@@ -74,6 +74,8 @@ function isTransientError(err) {
   const transientCodes = new Set([
     'ECONNRESET',
     'ECONNREFUSED',
+    'ECONNABORTED',
+    'ESOCKETTIMEDOUT',
     'ETIMEDOUT',
     'EHOSTUNREACH',
     'ENOTFOUND',
@@ -81,6 +83,8 @@ function isTransientError(err) {
     'EPIPE',
     'UND_ERR_CONNECT_TIMEOUT',
     'UND_ERR_SOCKET',
+    'UND_ERR_HEADERS_TIMEOUT',
+    'UND_ERR_BODY_TIMEOUT',
   ]);
 
   if (err.code && transientCodes.has(err.code)) {
@@ -92,24 +96,18 @@ function isTransientError(err) {
     err instanceof TypeError ||
     err instanceof RangeError ||
     err instanceof SyntaxError ||
-    err instanceof ReferenceError
+    err instanceof ReferenceError ||
+    err instanceof EvalError ||
+    err instanceof URIError
   ) {
     return false;
   }
 
-  // Message pattern matching for transient errors
-  const transientMessagePatterns = [
-    /timeout/i,
-    /timed out/i,
-    /connection reset/i,
-    /connection refused/i,
-    /network error/i,
-    /socket hang up/i,
-    /rate limit/i,
-    /temporarily unavailable/i,
-  ];
-
-  return transientMessagePatterns.some((pattern) => pattern.test(err.message || ''));
+  // Unknown error classes default to non-retryable (#859): classifying a
+  // permanent failure as transient hammers dependencies for nothing, while
+  // misclassifying a transient blip as permanent costs a single retry cycle
+  // that the next scheduled job tick would perform anyway.
+  return false;
 }
 
 /**

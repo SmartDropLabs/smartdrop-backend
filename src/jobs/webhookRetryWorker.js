@@ -57,6 +57,14 @@ async function tick() {
 function start() {
   if (timer) return;
   const interval = config.webhooks.retryPollMs;
+  // #860 — surface the effective operator knobs at startup so a mis-set
+  // WEBHOOK_RETRY_BATCH / WEBHOOK_MAX_ATTEMPTS is visible in the logs rather
+  // than silently changing worker fan-out.
+  logger.info('Webhook retry worker starting', {
+    intervalMs: interval,
+    batchSize: config.webhooks.retryBatchSize,
+    maxAttempts: config.webhooks.maxAttempts,
+  });
   health.startedAt = Date.now();
   timer = setInterval(tick, interval);
   if (typeof timer.unref === 'function') timer.unref();
@@ -124,6 +132,8 @@ async function getQueueStats() {
   return {
     pendingRetries: await deliveryRepo.countPendingRetries(),
     lastBatchSize: health.lastBatchSize,
+    batchSize: config.webhooks.retryBatchSize,
+    maxAttempts: config.webhooks.maxAttempts,
     avgDeliveryLatencyMs: health.totalRetriesProcessed > 0
       ? Math.round((health.totalRetryLatencyMs / health.totalRetriesProcessed) * 10) / 10
       : null,

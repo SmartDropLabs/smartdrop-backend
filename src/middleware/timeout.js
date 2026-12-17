@@ -9,14 +9,33 @@ const config = require('../config');
  */
 function routeTimeout(timeoutMs = config.routeTimeoutMs || 30000) {
   return (req, res, next) => {
+    const controller = new AbortController();
+    // Downstream services can pass this signal to fetch/axios.  Aborting the
+    // request is important because timing out Express alone leaves sockets and
+    // upstream work running in the background.
+    req.signal = controller.signal;
+    req.abortController = controller;
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      res.removeListener('finish', cleanup);
+      res.removeListener('close', onClose);
+    };
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort(new Error('Request closed'));
+      cleanup();
+    };
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      controller.abort(new Error('Request timed out'));
       if (!res.headersSent) {
         return next(new AppError('TIMEOUT', 'Route execution timed out', 504, { timeout_ms: timeoutMs }));
       }
     }, timeoutMs);
 
-    res.on('finish', () => clearTimeout(timer));
-    res.on('close', () => clearTimeout(timer));
+    res.on('finish', cleanup);
+    res.on('close', onClose);
 
     next();
   };

@@ -35,6 +35,8 @@ class PoolMonitor {
   constructor(options = {}) {
     this.warningThreshold = options.warningThreshold ?? 0.8; // 80% utilization
     this.criticalThreshold = options.criticalThreshold ?? 0.95; // 95% utilization
+    // #795 — log when this many acquires are queued waiting for a connection.
+    this.waitingThreshold = options.waitingThreshold ?? Number(process.env.DB_POOL_WAITING_THRESHOLD || 5);
     this.onWarning = options.onWarning || null;
     this.onCritical = options.onCritical || null;
     this.leakDetectionThreshold = options.leakDetectionThreshold ?? 30000; // 30 seconds
@@ -387,6 +389,15 @@ class PoolMonitor {
     const utilization = max > 0 ? parseFloat((used / max).toFixed(4)) : 0;
     const saturation =
       max > 0 ? parseFloat(((used + pendingAcquires) / max).toFixed(4)) : 0;
+
+    if (pendingAcquires > this.waitingThreshold) {
+      logger.warn("Database pool has a high number of waiting acquires", {
+        pendingAcquires,
+        threshold: this.waitingThreshold,
+        used,
+        max,
+      });
+    }
 
     let status = "healthy";
     if (

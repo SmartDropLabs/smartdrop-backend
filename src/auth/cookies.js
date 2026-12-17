@@ -22,6 +22,7 @@ const config = require('../config');
 
 const DEFAULT_SAME_SITE = 'Strict';
 const DEFAULT_PATH = '/';
+const ALLOWED_SAME_SITE = new Set(['strict', 'lax']);
 
 function isSecure(req) {
   // req.secure is true only if the request was made over HTTPS. If the app is
@@ -54,10 +55,13 @@ function buildCookieOptions(options = {}) {
   } = options;
 
   const secureFlag = typeof secure === 'boolean' ? secure : isSecure(req);
+  // #792 — never emit SameSite=None (or an unknown value) for these cookies;
+  // anything other than Strict/Lax falls back to the safe default.
+  const safeSameSite = ALLOWED_SAME_SITE.has(String(sameSite).toLowerCase()) ? sameSite : DEFAULT_SAME_SITE;
   const opts = {
     httpOnly,
     secure: secureFlag,
-    sameSite,
+    sameSite: safeSameSite,
     path,
   };
 

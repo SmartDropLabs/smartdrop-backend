@@ -88,6 +88,11 @@ function buildRateLimit({ windowSeconds, max, keyPrefix }) {
   }
 
   return async function rateLimit(req, res, next) {
+    // IP extraction: `req.ip` is derived from the socket address, or from
+    // X-Forwarded-For only when Express `trust proxy` is configured. Do not
+    // read X-Forwarded-For directly — untrusted clients can spoof it and
+    // evade limits. When no address is available, all such requests share
+    // one 'unknown' fallback bucket so they cannot bypass the limiter (#786).
     const identifier = req.ip || req.connection?.remoteAddress || 'unknown';
     const baseKey = `ratelimit:${keyPrefix}:${identifier}`;
 

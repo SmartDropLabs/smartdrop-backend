@@ -158,13 +158,17 @@ export function createQueryCache(config: CacheConfig) {
 function generateCacheKey(req: Request, prefix: string): string {
   const url = req.originalUrl || req.url;
   const method = req.method;
-  
+
   // Include query params in key
   const queryString = JSON.stringify(req.query);
-  
+
+  // Include API version so a breaking change cannot serve stale payloads
+  // under the same key (#785).
+  const apiVersion = (req as any).apiVersion || 'unversioned';
+
   // Hash for consistent key length
   const hash = createHash('sha256')
-    .update(`${method}:${url}:${queryString}`)
+    .update(`${apiVersion}:${method}:${url}:${queryString}`)
     .digest('hex')
     .substring(0, 16);
 

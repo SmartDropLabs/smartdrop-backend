@@ -156,10 +156,22 @@ class PriceSubscriptionManager {
       }
       // Update reverse index for newly added assets.
       if (added.length > 0) this._addToAssetIndex(ws, added);
-      if (added.length === 0 && client.assets.size >= MAX_ASSETS_PER_CLIENT && requested.length > 0) {
-        this._send(ws, { type: 'error', message: `Subscription cap reached (${MAX_ASSETS_PER_CLIENT} max)` });
+      // Issue #871: a client that keeps requesting subscriptions once it is
+      // at the cap is either buggy or hostile; keeping it connected lets it
+      // burn memory and CPU on error frames. Tell it why, then close it.
+      if (
+        added.length === 0 &&
+        client.assets.size >= MAX_ASSETS_PER_CLIENT &&
+        requested.length > 0
+      ) {
+        this._send(ws, {
+          type: "error",
+          message: `Subscription cap exceeded (${MAX_ASSETS_PER_CLIENT} max), closing connection`,
+        });
+        ws.close(1008, "Subscription cap exceeded");
+        this._remove(ws);
       } else {
-        this._send(ws, { type: 'subscribed', assets: [...client.assets] });
+        this._send(ws, { type: "subscribed", assets: [...client.assets] });
       }
 
     } else if (msg.action === 'unsubscribe') {

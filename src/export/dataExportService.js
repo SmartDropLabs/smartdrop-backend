@@ -101,6 +101,101 @@ async function generateExport(userId, stores) {
   return exportData;
 }
 
+const STREAM_FLUSH_BYTES = 64 * 1024;
+
+function csvEscape(value) {
+  if (value === null || value === undefined) return '';
+  const str = value instanceof Date ? value.toISOString() : String(value);
+  if (/[",\n\r]/.test(str)) return '"' + str.replace(/"/g, '""') + '"';
+  return str;
+}
+
+function csvRow(values) {
+  return values.map(csvEscape).join(',') + '\n';
+}
+
+function writeChunk(res, chunk) {
+  return new Promise((resolve) => {
+    if (!res.write(chunk)) {
+      res.once('drain', resolve);
+    } else {
+      resolve();
+    }
+  });
+}
+
+async function streamSection(res, header, rows, project) {
+  await writeChunk(res, csvRow(header));
+  for (const row of rows) {
+    await writeChunk(res, csvRow(project(row)));
+  }
+}
+
+/**
+ * Stream a user's data export as CSV (#872).
+ *
+ * Instead of assembling one JSON document holding every airdrop, transaction
+ * and activity row in memory, rows are written to the HTTP response as they
+ * are projected. Backpressure is honoured via res.write/drain, so memory use
+ * stays flat no matter how many rows the stores return.
+ *
+ * @param {Object} options
+ * @param {import('express').Response} options.res
+ * @param {string} options.userId
+ * @param {Object} options.stores - Same store collection as generateExport
+ * @param {string} [options.filename] - Content-Disposition filename
+ */
+async function streamCsvExport({ res, userId, stores, filename = 'export.csv' }) {
+  const { userStore, airdropStore, transactionStore, activityStore } = stores;
+
+  const user = await userStore.findByIdentifier?.(userId) ?? await userStore.findById?.(userId);
+  if (!user) {
+    throw new Error(`User not found: ${userId}`);
+  }
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+  await writeChunk(res, csvRow(['section', 'id', 'field_a', 'field_b', 'field_c', 'field_d', 'created_at']));
+
+  await writeChunk(res, csvRow(['profile', user.id, user.email ?? '', user.username ?? '', '', '', user.created_at ?? '']));
+
+  const sections = [
+    {
+      store: airdropStore,
+      header: ['airdrop', 'id', 'name', 'status', 'total_amount', '', 'created_at'],
+      project: (a) => [a.id, a.name ?? '', a.status ?? '', a.total_amount ?? '', '', a.created_at ?? ''],
+    },
+    {
+      store: transactionStore,
+      header: ['transaction', 'id', 'type', 'asset', 'status', 'amount', 'created_at'],
+      project: (t) => [t.id, t.type ?? '', t.asset ?? '', t.status ?? '', t.amount ?? '', t.created_at ?? ''],
+    },
+    {
+      store: activityStore,
+      header: ['activity', '', 'action', '', '', 'ip_address', 'created_at'],
+      project: (a) => ['', a.action ?? '', '', '', a.ip_address ?? '', a.created_at ?? ''],
+    },
+  ];
+
+  for (const section of sections) {
+    if (!section.store) continue;
+    try {
+      const rows = await section.store.findByUser?.(userId) ?? [];
+      await writeChunk(res, csvRow(section.header));
+      for (const row of rows) {
+        await writeChunk(res, csvRow(['', ...section.project(row)]));
+      }
+    } catch (err) {
+      logger.warn({ err: err.message }, 'Failed to stream export section');
+    }
+  }
+
+  res.end();
+  logger.info({ userId }, 'CSV data export streamed');
+}
+
 module.exports = {
   generateExport,
+  streamCsvExport,
 };

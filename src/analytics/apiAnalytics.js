@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * API usage analytics (#537).
@@ -17,18 +17,49 @@
 const stats = new Map();
 
 /**
+ * Upper bound on tracked route keys. Unbounded route labels can explode
+ * metric cardinality (#874); once this many distinct normalized routes are
+ * tracked, further unseen routes are ignored rather than admitted.
+ */
+const MAX_TRACKED_ROUTES = 1000;
+
+/**
  * @typedef {Object} RouteStats
  * @property {number} requests   Total request count.
  * @property {number} totalMs    Cumulative response time (ms).
  * @property {Map<number, number>} statusCodes  Count per HTTP status code.
  */
 
+/**
+ * Collapse a raw request path into a stable route template (#874).
+ *
+ * Query strings and fragments are dropped and path segments that look like
+ * identifiers (numeric ids, long hex hashes, long mixed tokens) become
+ * ":id", so /users/123 and /users/456 aggregate under /users/:id instead of
+ * minting a new label per request.
+ */
+function normalizeRoutePath(path) {
+  let p = String(path || "/")
+    .split("?")[0]
+    .split("#")[0];
+  if (!p.startsWith("/")) p = "/" + p;
+  const segments = p.split("/").map((segment) => {
+    if (segment === "") return segment;
+    if (/^\d+$/.test(segment)) return ":id";
+    if (/^[0-9a-f]{8,}$/i.test(segment)) return ":id";
+    if (segment.length >= 12 && /^[0-9a-zA-Z_-]+$/.test(segment)) return ":id";
+    return segment;
+  });
+  return segments.join("/");
+}
+
 function routeKey(method, path) {
-  return `${method.toUpperCase()} ${path}`;
+  return `${method.toUpperCase()} ${normalizeRoutePath(path)}`;
 }
 
 function getOrCreate(key) {
   if (!stats.has(key)) {
+    if (stats.size >= MAX_TRACKED_ROUTES) return null;
     stats.set(key, { requests: 0, totalMs: 0, statusCodes: new Map() });
   }
   return stats.get(key);
@@ -36,21 +67,34 @@ function getOrCreate(key) {
 
 /**
  * Express middleware that records request counts, status codes, and latency
- * for every route. Normalizes dynamic path segments (e.g. /users/123 →
- * /users/:id) using Express's req.route when available, falling back to the
- * raw URL path so unmatched routes are still tracked.
+ * for every route. Uses the matched Express route template when available
+ * (issue #537) and otherwise normalizes the raw path so path parameters
+ * cannot inflate label cardinality (#874). Unmatched routes are still
+ * tracked, and the tracked-route cap keeps memory bounded.
  */
 function analyticsMiddleware() {
   return function trackApiUsage(req, res, next) {
     const startMs = Date.now();
 
-    res.on('finish', () => {
+    res.on("finish", () => {
       const elapsedMs = Date.now() - startMs;
-      // Prefer the matched route pattern over the raw URL to avoid
-      // combinatorial explosion of keys from path parameters.
-      const routePath = (req.route && req.route.path) || req.path || req.url || '/';
+
+      let routePath = req.path || req.url || "/";
+      if (req.route && req.route.path) {
+        const pattern = Array.isArray(req.route.path)
+          ? req.route.path[0]
+          : req.route.path;
+        const base = req.baseUrl || "";
+        routePath =
+          `${base}/${String(pattern).replace(/^\/+/, "")}`.replace(
+            /\/+$/,
+            "",
+          ) || "/";
+      }
+
       const key = routeKey(req.method, routePath);
       const entry = getOrCreate(key);
+      if (!entry) return;
 
       entry.requests += 1;
       entry.totalMs += elapsedMs;
@@ -71,8 +115,8 @@ function analyticsMiddleware() {
 function getSnapshot() {
   const routes = [];
   for (const [key, entry] of stats.entries()) {
-    const [method, ...pathParts] = key.split(' ');
-    const path = pathParts.join(' ');
+    const [method, ...pathParts] = key.split(" ");
+    const path = pathParts.join(" ");
     const avgMs = entry.requests > 0 ? entry.totalMs / entry.requests : 0;
     const statusCodes = {};
     for (const [code, count] of entry.statusCodes.entries()) {
@@ -97,4 +141,9 @@ function resetCounters() {
   stats.clear();
 }
 
-module.exports = { analyticsMiddleware, getSnapshot, resetCounters };
+module.exports = {
+  analyticsMiddleware,
+  getSnapshot,
+  resetCounters,
+  normalizeRoutePath,
+};

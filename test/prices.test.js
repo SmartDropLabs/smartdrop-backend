@@ -82,6 +82,15 @@ describe('price routes', () => {
   });
 
   describe('GET /api/v1/prices/:asset_code', () => {
+    test('sets a short Cache-Control max-age (#819)', async () => {
+      mockGetPrice.mockResolvedValueOnce(priceResponse());
+
+      const res = await request(app).get('/api/v1/prices/usdc');
+
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('public, max-age=5, stale-while-revalidate=10');
+    });
+
     test('returns the full price response shape', async () => {
       mockGetPrice.mockResolvedValueOnce(priceResponse());
 

@@ -165,6 +165,19 @@ const env = cleanEnv(rawEnv, {
   DB_POOL_MAX: positiveInteger({ default: 10 }),
 });
 
+// Fail fast on missing required secrets with a single aggregated error
+// listing every missing key, instead of surfacing them one at a time later.
+const REQUIRED_SECRETS = ['ADMIN_API_KEY', 'WEBHOOK_SECRET_ENCRYPTION_KEY', 'DB_ENCRYPTION_KEY'];
+if (env.NODE_ENV === 'production') {
+  const missing = REQUIRED_SECRETS.filter((key) => !env[key]);
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required configuration: ${missing.join(', ')}. ` +
+        `Set the following environment variables: ${missing.join(', ')}`
+    );
+  }
+}
+
 const usdcIssuer = env.USDC_ISSUER;
 const parsedWatchedAssets = Array.isArray(env.WATCHED_ASSETS)
   ? env.WATCHED_ASSETS

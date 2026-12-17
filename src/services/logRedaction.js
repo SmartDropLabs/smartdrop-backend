@@ -65,6 +65,10 @@ const WHSEC_RE = /whsec_[0-9a-f]+/gi;
 // capturing the parameter name so we can preserve it and only redact the value.
 const QUERY_SECRET_RE = /([?&](?:token|secret|key|api_key|password|auth|sig|signature|access_token|credential|session)=)([^&#\s]+)/gi;
 
+// Matches `Bearer <token>` in free-form strings so bearer tokens never appear
+// in logs even when they are not under a sensitive key.
+const BEARER_TOKEN_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+
 // Normalize a key for matching: treat `_`/`-` as nothing so `api_key`,
 // `ApiKey`, `PRIVATE_KEY` all match their tokens.
 function normKey(key) {
@@ -87,6 +91,10 @@ function redactWhsec(value) {
 
 function redactQuerySecrets(value) {
   return value.replace(QUERY_SECRET_RE, '$1[REDACTED]');
+}
+
+function redactBearer(value) {
+  return value.replace(BEARER_TOKEN_RE, 'Bearer [REDACTED]');
 }
 
 // Comprehensive PII detection patterns (#634)
@@ -160,6 +168,7 @@ function redactPii(value) {
 function scanString(value) {
   let out = redactWhsec(value);
   out = redactQuerySecrets(out);
+  out = redactBearer(out);
   out = redactPii(out);
   out = out.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
   return out;

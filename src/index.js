@@ -30,6 +30,7 @@ const {
 } = require("./middleware/rateLimit");
 const { requestIdMiddleware } = require("./middleware/requestId");
 const { headerSecurityMiddleware } = require("./middleware/headerSecurity");
+const { securityHeadersMiddleware } = require("./middleware/securityHeaders");
 const {
   API_CSP_DIRECTIVES,
   docsCspMiddleware,
@@ -118,6 +119,7 @@ let server = {
 };
 
 app.use(headerSecurityMiddleware);
+app.use(securityHeadersMiddleware);
 app.use(requestIdMiddleware);
 app.use(requestLoggerMiddleware);
 app.use(requestMetricsMiddleware);

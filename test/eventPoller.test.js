@@ -112,6 +112,49 @@ describe('EventPoller', () => {
     expect(store.advanceLastLedger).toHaveBeenCalledWith(19, 25);
   });
 
+  test('isolates a single malformed event instead of failing the whole batch (#816)', async () => {
+    const goodEvent = contractEvent();
+    const badEvent = contractEvent({
+      id: 'evt-bad',
+      ledger: 21,
+      pagingToken: '21-1',
+      topic: [{ not: 'a real scVal' }],
+    });
+    const server = {
+      getEvents: jest.fn(async () => ({
+        latestLedger: 25,
+        events: [badEvent, goodEvent],
+      })),
+    };
+    const store = {
+      getLastLedger: jest.fn(async () => null),
+      saveEvents: jest.fn(async () => {}),
+      advanceLastLedger: jest.fn(async () => true),
+    };
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+
+    const poller = new EventPoller({
+      enabled: true,
+      contractId: 'CCONTRACT',
+      startLedger: 10,
+      pollLimit: 5,
+      server,
+      store,
+      logger,
+    });
+
+    const result = await poller.pollOnce();
+
+    expect(store.saveEvents).toHaveBeenCalledWith([
+      expect.objectContaining({ event_name: 'airdrop_created' }),
+    ]);
+    expect(result.indexed_events).toBe(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'eventPoller: failed to parse event, skipping',
+      expect.objectContaining({ ledger: 21 }),
+    );
+  });
+
   test('skips polling when no contract id is configured', async () => {
     const poller = new EventPoller({
       enabled: true,

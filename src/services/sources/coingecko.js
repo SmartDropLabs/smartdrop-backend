@@ -6,6 +6,14 @@ const logger = require('../../logger');
 const { createCircuitBreaker } = require('./circuitBreaker');
 const { getRequestIdHeaders } = require('../../middleware/requestId');
 
+function retryAfterMs(value) {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - Date.now()) : null;
+}
+
 const keepAliveAgents = {
   http: new http.Agent({ keepAlive: true }),
   https: new https.Agent({ keepAlive: true }),
@@ -102,6 +110,8 @@ async function fetchPrice(assetCode) {
       throw err;
     }
     if (err.response?.status === 429) {
+      const retryMs = retryAfterMs(err.response.headers?.['retry-after']);
+      if (retryMs !== null) circuit.open({ assetCode, cooldownMs: retryMs });
       logger.warn('CoinGecko rate limit hit', { assetCode });
     } else {
       logger.warn('CoinGecko price fetch failed', { assetCode, error: err.message });

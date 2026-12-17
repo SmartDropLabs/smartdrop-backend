@@ -2,6 +2,7 @@ const Redis = require('ioredis');
 const config = require('../config');
 const logger = require('../logger');
 const Semaphore = require('../utils/semaphore');
+const { DEFAULT_TTL_SECONDS } = require('../cache/constants');
 
 const MAX_RETRIES = 10;
 const RETRY_DELAY_MS = 1000;
@@ -291,10 +292,10 @@ async function disconnect() {
  *
  * @param {string} key
  * @param {() => Promise<*>} fetchFn - Loads the value on a miss
- * @param {number} [ttlSeconds=60]
+ * @param {number} [ttlSeconds=DEFAULT_TTL_SECONDS]
  * @param {Object} [options] - Passed through to fetchWithLock
  */
-async function getOrSet(key, fetchFn, ttlSeconds = 60, options = {}) {
+async function getOrSet(key, fetchFn, ttlSeconds = DEFAULT_TTL_SECONDS, options = {}) {
   // Required lazily: stampede.js itself requires this module.
   const { fetchWithLock } = require('../cache/stampede');
   return fetchWithLock(key, fetchFn, { ...options, ttlSeconds });

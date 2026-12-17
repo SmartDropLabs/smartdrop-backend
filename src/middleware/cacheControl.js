@@ -38,7 +38,7 @@ function cacheControl(options = {}) {
     }
 
     // Authenticated requests must never be cached in shared caches (#705)
-    if (req.user) {
+    if (req.user || req.get('authorization') || req.get('cookie')?.includes('session_id=')) {
       res.setHeader('Cache-Control', 'private, no-store');
       return next();
     }

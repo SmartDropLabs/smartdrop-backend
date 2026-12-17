@@ -84,6 +84,15 @@ const rawEnv = {
   NODE_ENV: process.env.NODE_ENV || 'development',
 };
 
+// #735 — environment-specific defaults so development is convenient and
+// production is locked down without requiring explicit env vars for every knob.
+const envDefaults = {
+  development: { apiDocsEnabled: true, debug: true },
+  test: { apiDocsEnabled: false, debug: false },
+  production: { apiDocsEnabled: false, debug: false },
+};
+const activeDefaults = envDefaults[rawEnv.NODE_ENV] || envDefaults.development;
+
 const env = cleanEnv(rawEnv, {
   NODE_ENV: str({
     default: 'development',
@@ -173,8 +182,13 @@ const parsedWatchedAssets = Array.isArray(env.WATCHED_ASSETS)
 const config = module.exports = {
   nodeEnv: env.NODE_ENV,
   port: env.PORT,
+  debug: process.env.DEBUG !== undefined
+    ? process.env.DEBUG === 'true'
+    : activeDefaults.debug,
   apiDocs: {
-    enabled: process.env.API_DOCS_ENABLED !== 'false',
+    enabled: process.env.API_DOCS_ENABLED !== undefined
+      ? process.env.API_DOCS_ENABLED !== 'false'
+      : activeDefaults.apiDocsEnabled,
   },
   staticAssets: {
     directory: path.resolve(env.STATIC_ASSETS_DIR),
@@ -459,8 +473,13 @@ function reload() {
   Object.assign(config, {
     nodeEnv: reloaded.NODE_ENV,
     port: reloaded.PORT,
+    debug: process.env.DEBUG !== undefined
+      ? process.env.DEBUG === 'true'
+      : envDefaults[reloaded.NODE_ENV]?.debug ?? envDefaults.development.debug,
     apiDocs: {
-      enabled: process.env.API_DOCS_ENABLED !== 'false',
+      enabled: process.env.API_DOCS_ENABLED !== undefined
+        ? process.env.API_DOCS_ENABLED !== 'false'
+        : envDefaults[reloaded.NODE_ENV]?.apiDocsEnabled ?? envDefaults.development.apiDocsEnabled,
     },
     staticAssets: {
       directory: path.resolve(reloaded.STATIC_ASSETS_DIR),

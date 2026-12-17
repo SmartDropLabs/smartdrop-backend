@@ -25,6 +25,18 @@ const EVENT_SET = new Set(ALL_EVENTS);
 const WILDCARD = '*';
 const MAX_EXPLICIT_SUBSCRIPTIONS = 25;
 
+// #736 — monotonically increasing sequence so consumers can order deliveries.
+let sequenceCounter = 0;
+
+function nextSequence() {
+  sequenceCounter += 1;
+  return sequenceCounter;
+}
+
+function createEvent(payload) {
+  return { ...payload, seq: nextSequence() };
+}
+
 function isKnownEvent(eventType) {
   return typeof eventType === 'string' && EVENT_SET.has(eventType);
 }
@@ -93,4 +105,6 @@ module.exports = {
   isKnownEvent,
   isValidSubscription,
   matchesSubscription,
+  nextSequence,
+  createEvent,
 };

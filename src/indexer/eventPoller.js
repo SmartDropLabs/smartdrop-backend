@@ -214,7 +214,23 @@ class EventPoller {
     }
 
     const rawEvents = response.events || [];
-    const parsedEvents = rawEvents.map(parseContractEvent).filter(Boolean);
+    // #816 — a single malformed event (e.g. an unexpected scVal shape)
+    // must not throw and abort the whole batch; isolate per-event failures,
+    // log them, and keep indexing the rest.
+    const parsedEvents = rawEvents
+      .map((event) => {
+        try {
+          return parseContractEvent(event);
+        } catch (err) {
+          this.logger.warn('eventPoller: failed to parse event, skipping', {
+            error: err.message,
+            ledger: event.ledger,
+            paging_token: event.pagingToken || null,
+          });
+          return null;
+        }
+      })
+      .filter(Boolean);
 
     await this.store.saveEvents(parsedEvents);
 

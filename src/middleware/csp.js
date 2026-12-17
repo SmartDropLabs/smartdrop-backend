@@ -42,13 +42,19 @@ const DOCS_CSP_DIRECTIVES = [
   "report-uri /api/csp-report",
 ].join('; ');
 
+function getCspHeaderName() {
+  return process.env.CSP_REPORT_ONLY === 'true'
+    ? 'Content-Security-Policy-Report-Only'
+    : 'Content-Security-Policy';
+}
+
 function docsCspMiddleware(_req, res, next) {
-  res.setHeader('Content-Security-Policy', DOCS_CSP_DIRECTIVES);
+  res.setHeader(getCspHeaderName(), DOCS_CSP_DIRECTIVES);
   next();
 }
 
 function cspMiddleware(_req, res, next) {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; report-uri /api/csp-report");
+  res.setHeader(getCspHeaderName(), "default-src 'self'; report-uri /api/csp-report");
   next();
 }
 

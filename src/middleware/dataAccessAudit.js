@@ -70,6 +70,7 @@ class DataAccessAuditor {
     logger.info('[DATA_ACCESS]', {
       type: 'data_access',
       actor: actor || 'unknown',
+      actor_id: actor || 'unknown',
       action,
       resource,
       resource_id: resourceId || null,
@@ -98,7 +99,7 @@ class DataAccessAuditor {
           actor,
           action,
           resource,
-          resourceId: req.params?.id,
+          resourceId: req.params?.id || req.params?.resourceId || req.body?.id,
           endpoint: `${req.method} ${req.originalUrl}`,
           ip: req.ip,
           result: res.statusCode < 400 ? 'success' : 'failure',

@@ -176,6 +176,31 @@ describe('Output Encoding & Response Security (#499)', () => {
       expect(buildSafeContentDisposition(null)).toBe('attachment; filename="download"');
     });
 
+    // Issue #864 — quotes and parameter delimiters cannot break out of the
+    // quoted-string filename parameter.
+    test('buildSafeContentDisposition strips quotes and parameter delimiters', () => {
+      const header = buildSafeContentDisposition('re"port";x=evil.csv');
+      const filenameParam = header.match(/filename="([^"]*)"/)[1];
+      expect(filenameParam).not.toContain('"');
+      expect(filenameParam).not.toContain(';');
+      expect(filenameParam).not.toContain('%');
+    });
+
+    test('buildSafeContentDisposition encodes non-attr-chars strictly per RFC 5987', () => {
+      const header = buildSafeContentDisposition('réport (1).csv');
+      const ext = header.match(/filename\*=UTF-8''([^;]+)$/)[1];
+      expect(ext).not.toContain('(');
+      expect(ext).not.toContain(')');
+      // é percent-encodes as %C3%A9
+      expect(ext).toContain('%C3%A9');
+    });
+
+    test('buildSafeContentDisposition strips Windows-style path separators', () => {
+      const header = buildSafeContentDisposition('..\\..\\users.csv');
+      expect(header).toContain('filename="users.csv"');
+      expect(header).not.toContain('\\');
+    });
+
     test('setSafeDownloadHeaders applies safe download and nosniff headers', () => {
       const headers = {};
       const mockRes = {

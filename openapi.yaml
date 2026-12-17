@@ -1908,6 +1908,22 @@ components:
         Retry-After:
           schema:
             type: integer
+    ServiceUnavailable:
+      description: A required upstream or infrastructure service is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: SERVICE_UNAVAILABLE
+              message: Service temporarily unavailable
+              request_id: req_V1StGXR8Z5jdHi6BmyT
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            description: Seconds until retry is recommended
           description: Seconds to wait before retrying
         X-RateLimit-Limit:
           schema:

@@ -6,8 +6,7 @@ const {
   hashPassword,
   verifyPassword,
   dummyVerify,
-  validatePasswordLength,
-  validatePasswordComplexity,
+  validatePasswordPolicy,
   validatePasswordHistory,
   PASSWORD_HISTORY_DEPTH,
 } = require('./password');
@@ -53,8 +52,7 @@ function normalizeIdentifier(value) {
 }
 
 async function registerUser({ email: rawEmail, username, password }, userStore) {
-  validatePasswordLength(password);
-  validatePasswordComplexity(password);
+  validatePasswordPolicy(password);
   const email = normalizeEmail(rawEmail);
 
   if (userStore.findByEmail && (await userStore.findByEmail(email))) {
@@ -191,8 +189,7 @@ async function changePassword(userId, currentPassword, newPassword, userStore, h
     throw new AppError('UNAUTHORIZED', 'Current password is incorrect', 401);
   }
 
-  validatePasswordLength(newPassword);
-  validatePasswordComplexity(newPassword);
+  validatePasswordPolicy(newPassword);
 
   // #617 — the new password must differ from the current one and from the
   // most recent PASSWORD_HISTORY_DEPTH previous ones.

@@ -137,6 +137,48 @@ function validatePasswordComplexity(password) {
 /** How many previous passwords a new password must differ from (#617). */
 const PASSWORD_HISTORY_DEPTH = 5;
 
+/** Reject a small set of obvious passwords that pass complexity rules. */
+const COMMON_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  'passw0rd',
+  'qwerty123',
+  'letmein1',
+  'welcome1',
+  'admin123',
+  'iloveyou1',
+  'abc12345',
+  '12345678',
+  '123456789',
+  '1234567890',
+  'changeme1',
+  'football1',
+  'baseball1',
+  'sunshine1',
+  'princess1',
+  'dragon123',
+  'monkey123',
+  'trustno1',
+  'superman1',
+  'starwars1',
+  'whatever1',
+  'qazwsx123',
+]);
+
+/**
+ * Central password policy: length, complexity, and not-common (#789).
+ * Use this on register/reset instead of calling length + complexity separately.
+ * Throws AppError with code INVALID_INPUT on failure.
+ */
+function validatePasswordPolicy(password) {
+  validatePasswordLength(password);
+  validatePasswordComplexity(password);
+  if (typeof password === 'string' && COMMON_PASSWORDS.has(password.toLowerCase())) {
+    throw new AppError('INVALID_INPUT', 'Password is too common', 400);
+  }
+}
+
 /**
  * Reject a new password that matches any of the user's recent password
  * hashes (#617). Hashes are checked newest-first with the same constant-time
@@ -288,5 +330,6 @@ module.exports = {
   validatePasswordComplexity,
   validatePasswordHistory,
   validatePasswordLength,
+  validatePasswordPolicy,
   verifyPassword,
 };

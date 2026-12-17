@@ -327,6 +327,21 @@ async function handlePrivilegeChange(userId, { currentSessionId = null, metadata
 }
 
 /**
+ * Session fixation defense: always mint a new session id after authentication.
+ * Invalidates any pre-login session id and issues a fresh one so an attacker
+ * who planted a known id cannot keep using it post-auth.
+ */
+async function issueSessionAfterAuth(userId, metadata = {}, previousSessionId = null) {
+  if (!userId) {
+    throw new Error('issueSessionAfterAuth: userId is required');
+  }
+  if (previousSessionId) {
+    await invalidateSession(previousSessionId);
+  }
+  return createSession(userId, metadata);
+}
+
+/**
  * Scheduled cleanup of expired sessions from active index.
  */
 async function cleanupExpiredSessions({ limit = 500, nowMs = Date.now() } = {}) {
@@ -477,6 +492,7 @@ module.exports = {
   invalidateAllUserSessions,
   rotateSession,
   handlePrivilegeChange,
+  issueSessionAfterAuth,
   cleanupExpiredSessions,
   startCleanupTimer,
   stopCleanupTimer,

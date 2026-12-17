@@ -22,6 +22,9 @@ const { base64UrlEncode, ACCESS_TOKEN_TYPE } = require('../middleware/jwtAuth');
 // Defaults
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes
 const DEFAULT_REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 3600; // 7 days
+// Absolute cap on a sliding refresh chain: rotation may extend the per-token
+// expiry, but never past this deadline from first issuance.
+const DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS = 30 * 24 * 3600; // 30 days
 const REFRESH_PREFIX = 'rt:';
 const FAMILY_PREFIX = 'rt_fam:';
 
@@ -218,12 +221,14 @@ async function createTokenPair(user, options = {}) {
     throw new AppError('INTERNAL_ERROR', 'createTokenPair: user with id is required', 500);
   }
 
+  const now = Date.now();
   const {
     jwtSecret = process.env.JWT_SECRET || 'smartdrop-dev-jwt-secret-do-not-use-in-production',
     accessTokenTtlSeconds = DEFAULT_ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlSeconds = DEFAULT_REFRESH_TOKEN_TTL_SECONDS,
     familyId = crypto.randomUUID(),
     scopes = user.scopes || ['default'],
+    absoluteExpiresAt = now + DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS * 1000,
   } = options;
 
   // 1. Sign access token
@@ -243,8 +248,8 @@ async function createTokenPair(user, options = {}) {
   // 2. Generate refresh token
   const rawRefreshToken = generateRawRefreshToken();
   const tokenHash = hashToken(rawRefreshToken);
-  const now = Date.now();
-  const expiresAt = now + refreshTokenTtlSeconds * 1000;
+  // Sliding expiry never extends past the absolute deadline.
+  const expiresAt = Math.min(now + refreshTokenTtlSeconds * 1000, absoluteExpiresAt);
 
   const record = {
     tokenId: crypto.randomUUID(),
@@ -259,10 +264,11 @@ async function createTokenPair(user, options = {}) {
     familyId,
     createdAt: now,
     expiresAt,
+    absoluteExpiresAt,
     used: false,
   };
 
-  await storeRefreshToken(record, refreshTokenTtlSeconds);
+  await storeRefreshToken(record, Math.ceil((expiresAt - now) / 1000));
 
   return {
     tokenType: 'Bearer',
@@ -309,9 +315,14 @@ async function refreshTokens(rawRefreshToken, options = {}) {
     );
   }
 
-  // Expiration check
+  // Expiration check: sliding per-token expiry AND absolute chain expiry.
   if (Date.now() > record.expiresAt) {
     await deleteRefreshToken(tokenHash);
+    throw new AppError('UNAUTHORIZED', 'Refresh token has expired', 401);
+  }
+  if (record.absoluteExpiresAt && Date.now() > record.absoluteExpiresAt) {
+    await deleteRefreshToken(tokenHash);
+    await revokeFamily(record.familyId);
     throw new AppError('UNAUTHORIZED', 'Refresh token has expired', 401);
   }
 
@@ -319,10 +330,11 @@ async function refreshTokens(rawRefreshToken, options = {}) {
   record.used = true;
   await storeRefreshToken(record, 60); // Keep for a short grace window to detect reuse
 
-  // Issue new token pair preserving the familyId
+  // Issue new token pair preserving the familyId and absolute expiry
   const newPair = await createTokenPair(record.user, {
-    familyId: record.familyId,
     ...options,
+    familyId: record.familyId,
+    absoluteExpiresAt: record.absoluteExpiresAt,
   });
 
   return newPair;
@@ -406,4 +418,5 @@ module.exports = {
   createRevokeHandler,
   DEFAULT_ACCESS_TOKEN_TTL_SECONDS,
   DEFAULT_REFRESH_TOKEN_TTL_SECONDS,
+  DEFAULT_REFRESH_TOKEN_ABSOLUTE_TTL_SECONDS,
 };

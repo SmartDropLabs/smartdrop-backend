@@ -192,23 +192,30 @@ function requireMfa(userSecret) {
 }
 
 // In-memory or database backup code storage (#649)
+// Codes are stored as SHA-256 hashes, never in plaintext (#831).
 const userBackupCodes = new Map();
+
+function hashBackupCode(code) {
+  return crypto.createHash('sha256').update(code).digest('hex');
+}
 
 /**
  * Generate a set of random backup codes for a user (#649).
+ * Only the hash of each code is retained; the plaintext codes are
+ * returned once so they can be shown to the user (#831).
  * @param {string} userId
  * @param {number} [count=10]
  * @returns {string[]}
  */
 function generateBackupCodes(userId, count = 10) {
   const codes = [];
-  const codeSet = new Set();
+  const hashSet = new Set();
   for (let i = 0; i < count; i++) {
     const code = crypto.randomBytes(4).toString('hex').toUpperCase();
     codes.push(code);
-    codeSet.add(code);
+    hashSet.add(hashBackupCode(code));
   }
-  userBackupCodes.set(userId, codeSet);
+  userBackupCodes.set(userId, hashSet);
   return codes;
 }
 
@@ -221,14 +228,15 @@ function generateBackupCodes(userId, count = 10) {
 async function useBackupCode(userId, code) {
   if (!userId || !code) return false;
   const normalized = code.trim().toUpperCase();
-  const codes = userBackupCodes.get(userId);
-  if (!codes || !codes.has(normalized)) {
+  const hashes = userBackupCodes.get(userId);
+  const hash = hashBackupCode(normalized);
+  if (!hashes || !hashes.has(hash)) {
     const error = new Error('Invalid or already used backup code');
     error.statusCode = 401;
     error.code = 'UNAUTHORIZED';
     throw error;
   }
-  codes.delete(normalized); // Consume code
+  hashes.delete(hash); // Consume code
   return true;
 }
 

@@ -61,6 +61,25 @@ function isProduction() {
   return process.env.NODE_ENV === 'production';
 }
 
+function databaseErrorMapping(err) {
+  const name = String(err?.name || '').toLowerCase();
+  const code = String(err?.code || '').toUpperCase();
+  if (name.includes('uniqueconstraint') || code === '23505' || code === 'ER_DUP_ENTRY') {
+    return { status: 409, code: 'DATABASE_CONFLICT', message: 'The requested record already exists' };
+  }
+  if (name.includes('validation') || code === '23502' || code === '23503' || code === '22P02') {
+    return { status: 400, code: 'DATABASE_VALIDATION', message: 'The request contains invalid data' };
+  }
+  if (name.includes('connection') || name.includes('connectionacquire') ||
+      ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', '57P01'].includes(code)) {
+    return { status: 503, code: 'DATABASE_UNAVAILABLE', message: 'Database temporarily unavailable' };
+  }
+  if (name.includes('database') || name.includes('sequelize') || name.includes('query')) {
+    return { status: 500, code: 'DATABASE_ERROR', message: 'A database error occurred' };
+  }
+  return null;
+}
+
 function notFoundHandler(req, _res, next) {
   next(new AppError('NOT_FOUND', 'Resource does not exist', 404, { path: req.originalUrl }));
 }
@@ -77,6 +96,11 @@ function errorHandler(err, req, res, _next) {
     status = err.statusCode;
     code = err.code;
     message = err.message;
+  } else if (databaseErrorMapping(err)) {
+    const mapped = databaseErrorMapping(err);
+    status = mapped.status;
+    code = mapped.code;
+    message = mapped.message;
   } else if (err.isCircuitBreakerError || err.name === 'CircuitBreakerOpenError') {
     status = 503;
     code = 'SERVICE_UNAVAILABLE';
@@ -148,4 +172,4 @@ function errorHandler(err, req, res, _next) {
   res.status(status).json({ error });
 }
 
-module.exports = { errorHandler, notFoundHandler, sendError, sanitizeDetails };
+module.exports = { errorHandler, notFoundHandler, sendError, sanitizeDetails, databaseErrorMapping };

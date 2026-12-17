@@ -49,6 +49,9 @@ function cdnCache(options = {}) {
   const { defaultMaxAge = 0 } = options;
 
   return (req, res, next) => {
+    // Authenticated and anonymous responses must never share an edge cache
+    // entry. Keep this on every response, including no-store responses.
+    res.setHeader('Vary', 'Authorization, Accept-Encoding');
     const rawPath = req.path || '/';
     const path = rawPath.length > 1 ? rawPath.toLowerCase().replace(/\/+$/, '') : '/';
     const cacheKey = normalizeCacheKey(req);
@@ -67,7 +70,6 @@ function cdnCache(options = {}) {
     if (cacheable) {
       res.setHeader('Surrogate-Control', `max-age=${cacheable.maxAge}`);
       res.setHeader('CDN-Cache-Control', `public, max-age=${cacheable.maxAge}`);
-      res.setHeader('Vary', 'Accept-Encoding');
       return next();
     }
 

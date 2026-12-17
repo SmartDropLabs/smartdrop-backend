@@ -82,4 +82,34 @@ describe('Semaphore', () => {
     expect(() => release1()).not.toThrow();
     expect(sem.active).toBe(0);
   });
+
+  // Issue #867 — exceptions must not leak permits.
+  test('runExclusive releases the permit when fn throws', async () => {
+    const sem = new Semaphore(1);
+    await expect(
+      sem.runExclusive(() => { throw new Error('boom'); })
+    ).rejects.toThrow('boom');
+    expect(sem.active).toBe(0);
+    expect(sem.available).toBe(1);
+  });
+
+  test('runExclusive releases the permit when fn rejects', async () => {
+    const sem = new Semaphore(1);
+    await expect(
+      sem.runExclusive(() => Promise.reject(new Error('async boom')))
+    ).rejects.toThrow('async boom');
+    expect(sem.active).toBe(0);
+    expect(sem.available).toBe(1);
+  });
+
+  test('runExclusive resolves with fn result and hands the permit to a queued waiter', async () => {
+    const sem = new Semaphore(1);
+    const first = sem.runExclusive(() => new Promise((r) => setTimeout(() => r('a'), 10)));
+    const second = sem.runExclusive(() => 'b');
+
+    await expect(first).resolves.toBe('a');
+    await expect(second).resolves.toBe('b');
+    expect(sem.active).toBe(0);
+    expect(sem.waiting).toBe(0);
+  });
 });

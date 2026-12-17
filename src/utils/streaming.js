@@ -8,6 +8,7 @@
  */
 
 const logger = require('../logger');
+const { buildSafeContentDisposition } = require('./contentDisposition');
 
 /**
  * Stream query results as NDJSON (newline-delimited JSON).
@@ -25,7 +26,7 @@ const logger = require('../logger');
 async function streamNdjson({ res, db, table, where, batchSize = 100, transform, filename }) {
   res.setHeader('Content-Type', 'application/x-ndjson');
   if (filename) {
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', buildSafeContentDisposition(filename));
   }
 
   let cursor;
@@ -74,7 +75,7 @@ async function streamNdjson({ res, db, table, where, batchSize = 100, transform,
 async function streamCsv({ res, db, table, columns, where, batchSize = 100, filename }) {
   res.setHeader('Content-Type', 'text/csv');
   if (filename) {
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', buildSafeContentDisposition(filename));
   }
 
   // Write header

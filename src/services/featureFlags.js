@@ -41,6 +41,19 @@ const usageStats = new Map();
  */
 
 /**
+ * Default values applied to any flag field not explicitly set (#810).
+ * Centralized here instead of scattered `?? literal` fallbacks in setFlag,
+ * so the defaults are documented in one place and reusable by callers that
+ * need to know what an "unset" flag resolves to.
+ */
+const DEFAULT_FLAGS = {
+  enabled: true,
+  percentage: 100,
+  allowlist: [],
+  denylist: [],
+};
+
+/**
  * Initialize flags from environment variables.
  * Format: FEATURE_FLAG_<NAME>=true|false|percentage:50
  */
@@ -65,10 +78,10 @@ function initFromEnv() {
  */
 function setFlag(name, config) {
   flags.set(name, {
-    enabled: config.enabled ?? true,
-    percentage: config.percentage ?? 100,
-    allowlist: config.allowlist ?? [],
-    denylist: config.denylist ?? [],
+    enabled: config.enabled ?? DEFAULT_FLAGS.enabled,
+    percentage: config.percentage ?? DEFAULT_FLAGS.percentage,
+    allowlist: config.allowlist ?? DEFAULT_FLAGS.allowlist,
+    denylist: config.denylist ?? DEFAULT_FLAGS.denylist,
     updatedAt: Date.now(),
   });
   // Fire-and-forget cache invalidation
@@ -233,6 +246,7 @@ function hashCode(str) {
 }
 
 module.exports = {
+  DEFAULT_FLAGS,
   initFromEnv,
   setFlag,
   updateFlag,

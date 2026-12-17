@@ -33,6 +33,12 @@ const DEAD_LETTER_TTL_SECONDS = 30 * 24 * 60 * 60;
 // A handler that runs longer than this is treated as failed. The job then goes
 // through the normal retry path, and its concurrency slot is freed (#699).
 const DEFAULT_JOB_TIMEOUT_MS = 60 * 1000;
+// If a worker crashes after rpoplpush moves a job into PROCESSING_KEY but
+// before it removes it, the job is stuck there forever with nothing to pick
+// it back up (#812). A lease/visibility-timeout sweep reclaims any entry
+// that has sat in PROCESSING_KEY longer than this.
+const PROCESSING_VISIBILITY_TIMEOUT_MS = 5 * 60 * 1000;
+const PROCESSING_META_KEY = 'jobs:processing:meta';
 
 class JobTimeoutError extends Error {
   constructor(type, ms) {
@@ -172,6 +178,8 @@ class JobQueue {
   async _processNext() {
     if (!this.running || this.activeJobs >= this.concurrency) return;
 
+    await this._recoverStaleJobs();
+
     const redis = cache.getClient();
     // Prioritized drain: check high-priority queue first, then default, then low-priority (#624)
     const queues = [QUEUE_KEY_HIGH, QUEUE_KEY, QUEUE_KEY_LOW];
@@ -182,11 +190,16 @@ class JobQueue {
     }
     if (!raw) return;
 
+    // Record when this entry entered PROCESSING_KEY so a stale sweep can
+    // tell a worker died mid-job from one still legitimately running (#812).
+    await redis.hset(PROCESSING_META_KEY, raw, String(Date.now()));
+
     let job;
     try {
       job = JSON.parse(raw);
     } catch {
       await redis.lrem(PROCESSING_KEY, 1, raw);
+      await redis.hdel(PROCESSING_META_KEY, raw);
       return;
     }
 
@@ -196,6 +209,35 @@ class JobQueue {
     } finally {
       this.activeJobs--;
       await redis.lrem(PROCESSING_KEY, 1, raw);
+      await redis.hdel(PROCESSING_META_KEY, raw);
+    }
+  }
+
+  /**
+   * Reclaim entries left in PROCESSING_KEY past the visibility timeout,
+   * i.e. jobs whose worker crashed before it could remove them (#812).
+   * Moves each back onto the default queue for a retry and clears its
+   * lease metadata. Safe to call on every poll tick; a no-op when nothing
+   * is stale.
+   */
+  async _recoverStaleJobs() {
+    const redis = cache.getClient();
+    const entries = await redis.lrange(PROCESSING_KEY, 0, -1);
+    if (!entries.length) return;
+
+    const now = Date.now();
+    for (const raw of entries) {
+      const startedAt = Number(await redis.hget(PROCESSING_META_KEY, raw));
+      if (!startedAt || now - startedAt < PROCESSING_VISIBILITY_TIMEOUT_MS) continue;
+
+      const removed = await redis.lrem(PROCESSING_KEY, 1, raw);
+      await redis.hdel(PROCESSING_META_KEY, raw);
+      if (!removed) continue;
+
+      logger.warn('Reclaiming stale processing job (worker likely crashed)', {
+        ageMs: now - startedAt,
+      });
+      await redis.lpush(QUEUE_KEY, raw);
     }
   }
 

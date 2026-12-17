@@ -68,4 +68,22 @@ describe('log redaction (#94)', () => {
     const out = redact({ authorization: 'Bearer sk_live_abcdef123456' });
     expect(out.authorization).toBe('[REDACTED]');
   });
+
+  test('redacts cookie fields', () => {
+    const out = redact({ cookie: 'session=abc123; token=xyz', cookies: { sid: 'secret' } });
+    expect(out.cookie).toBe('[REDACTED]');
+    expect(out.cookies).toBe('[REDACTED]');
+  });
+
+  test('redacts apiKey fields', () => {
+    const out = redact({ apiKey: 'sk_live_supersecret', api_key: 'sk_live_supersecret' });
+    expect(out.apiKey).toBe('[REDACTED]');
+    expect(out.api_key).toBe('[REDACTED]');
+  });
+
+  test('redacts bearer tokens embedded in free-form strings', () => {
+    const out = redact({ message: 'Failed auth with Bearer eyJhbGciOiJIUzI1NiJ9.abc.def' });
+    expect(out.message).toContain('Bearer [REDACTED]');
+    expect(out.message).not.toContain('eyJhbGciOiJIUzI1NiJ9');
+  });
 });

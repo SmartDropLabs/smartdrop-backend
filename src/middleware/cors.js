@@ -37,6 +37,16 @@ function resolveAllowedOrigins(
 }
 
 function buildCorsMiddleware(configuredOrigins, options) {
+  // Startup assertion (#787): a wildcard origin with `credentials: true` is
+  // forbidden by the CORS spec and would let any site make credentialed
+  // requests. Refuse to build the middleware instead of silently dropping it.
+  if ((configuredOrigins || []).some((origin) => origin === '*')) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Wildcard origin "*" cannot be used when credentials are enabled',
+      500,
+    );
+  }
   const allowedOrigins = resolveAllowedOrigins(configuredOrigins, options);
   return cors({
     origin(origin, callback) {

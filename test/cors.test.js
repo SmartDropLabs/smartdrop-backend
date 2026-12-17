@@ -205,6 +205,11 @@ describe('production CORS allowlist guard (#621)', () => {
     expect(resolveAllowedOrigins(['*'], { nodeEnv: 'production', explicit: '*' })).toEqual([]);
   });
 
+  test('wildcard origin is rejected at startup when credentials are enabled (#787)', () => {
+    expect(() => buildCorsMiddleware(['*'])).toThrow(/wildcard/i);
+    expect(() => buildCorsMiddleware(['*', 'https://a.example'])).toThrow(/wildcard/i);
+  });
+
   test('a production app built from the dev defaults rejects the dev origin', async () => {
     const app = express();
     app.use(buildCorsMiddleware(DEV_DEFAULTS, { nodeEnv: 'production', explicit: undefined }));

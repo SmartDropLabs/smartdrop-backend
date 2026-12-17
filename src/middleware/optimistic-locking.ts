@@ -3,6 +3,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import logger from '../logger';
+const AppError = require('../errors/AppError');
 
 export interface VersionedEntity {
   id: string;
@@ -10,14 +11,14 @@ export interface VersionedEntity {
   [key: string]: any;
 }
 
-export class OptimisticLockError extends Error {
+export class OptimisticLockError extends AppError {
   constructor(
     message: string,
     public readonly entityId: string,
     public readonly expectedVersion: number,
     public readonly actualVersion: number,
   ) {
-    super(message);
+    super('CONFLICT', message, 409, { entityId, expectedVersion, actualVersion });
     this.name = 'OptimisticLockError';
   }
 }

@@ -9,18 +9,28 @@
 
 const jobQueue = require('./jobQueue');
 const logger = require('../logger');
+const { runWithRetry } = require('../jobs/retryWrapper');
 
 const EMAIL_JOB_TYPE = 'email-send';
 
 /**
  * Register the email-send handler with the job queue.
  * Replace the placeholder transport with your actual email provider (Resend, SES, etc.).
+ *
+ * #811 — a transient SMTP 4xx (e.g. greylisting, mailbox temporarily
+ * unavailable) is retried with jittered exponential backoff via the shared
+ * retryWrapper, instead of surfacing straight to the job queue's fixed-delay
+ * retry. Permanent SMTP 5xx rejections are not retried here.
  */
 function registerEmailHandler(transport) {
   jobQueue.register(EMAIL_JOB_TYPE, async (job) => {
     const { to, subject, html, text, metadata } = job.data;
     logger.info('Sending email', { to: to?.substring(0, 3) + '***', subject });
-    await transport.send({ to, subject, html, text, ...(metadata && { metadata }) });
+    await runWithRetry(
+      'email-send',
+      () => transport.send({ to, subject, html, text, ...(metadata && { metadata }) }),
+      { maxAttempts: 3, initialDelayMs: 2000 },
+    );
     logger.info('Email sent', { to: to?.substring(0, 3) + '***', subject });
   });
 }

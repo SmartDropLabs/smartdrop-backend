@@ -61,6 +61,15 @@ function isTransientError(err) {
     if (status >= 500) return true;
   }
 
+  // SMTP reply codes (#811) — e.g. from nodemailer. Unlike HTTP, SMTP 4xx
+  // means "temporary failure, try again" and 5xx means permanent rejection,
+  // the reverse of the HTTP check above.
+  if (typeof err.responseCode === 'number') {
+    const code = err.responseCode;
+    if (code >= 400 && code < 500) return true;
+    if (code >= 500) return false;
+  }
+
   // Common transient network error codes
   const transientCodes = new Set([
     'ECONNRESET',

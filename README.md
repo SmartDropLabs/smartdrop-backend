@@ -261,7 +261,8 @@ The application reads configurations from the `.env` file at the root.
 | `WEBHOOK_RETRY_FACTOR` | Exponential backoff multiplier | 2 | No |
 | `WEBHOOK_TIMEOUT_MS` | HTTP timeout per delivery attempt | 5000 | No |
 | `WEBHOOK_RETRY_POLL_MS` | Retry worker poll interval | 5000 | No |
-| `WEBHOOK_RETRY_BATCH` | Max retries processed per tick | 25 | No |
+| `WEBHOOK_RETRY_BATCH` | Max retries processed per tick (bounded 1–500) | 25 | No |
+| `WEBHOOK_MAX_ATTEMPTS` | Total delivery attempts, initial + retries (bounded 1–50) | 3 | No |
 | `WEBHOOK_RATELIMIT_WINDOW` | Mgmt rate-limit window (s) | 60 | No |
 | `WEBHOOK_RATELIMIT_MAX` | Mgmt rate-limit max requests / window / IP | 60 | No |
 | `WEBHOOK_TEST_RATELIMIT_WINDOW` | Test endpoint rate-limit window (s) | 60 | No |

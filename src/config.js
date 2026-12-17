@@ -52,6 +52,16 @@ const positiveInteger = makeValidator((input) => {
   return value;
 });
 
+// #860 — parses an env knob into a positive integer clamped to [min, max].
+// Invalid or out-of-range values fall back to the provided default rather
+// than silently coercing to NaN/0 the way a bare `parseInt(...) || default`
+// would for values like 0.
+function parseBoundedPositiveInt(raw, fallback, min, max) {
+  const value = parseInt(raw, 10);
+  if (!Number.isFinite(value) || value < min || value > max) return fallback;
+  return value;
+}
+
 const optionalHttpUrl = makeValidator((input) => {
   const value = String(input || '').trim();
   if (!value) return '';
@@ -355,7 +365,6 @@ const config = module.exports = {
     // Global defaults; per-webhook overrides can be set via the
     // WEBHOOK_RETRY_BASE_MS, WEBHOOK_RETRY_FACTOR, WEBHOOK_MAX_ATTEMPTS
     // env vars (#487).
-    maxAttempts: parseInt(process.env.WEBHOOK_MAX_ATTEMPTS, 10) || 3,
     retryBaseMs: parseInt(process.env.WEBHOOK_RETRY_BASE_MS, 10) || 30000,
     retryFactor: parseFloat(process.env.WEBHOOK_RETRY_FACTOR) || 2,
     timeoutMs: parseInt(process.env.WEBHOOK_TIMEOUT_MS, 10) || 5000,
@@ -367,8 +376,13 @@ const config = module.exports = {
     // any one burst on its own, and retuning the poll/batch knobs is a
     // separate operational tradeoff (worker load vs. retry latency) worth
     // its own measurement rather than a guess made alongside this fix.
-    retryPollMs: parseInt(process.env.WEBHOOK_RETRY_POLL_MS, 10) || 5000,
-    retryBatchSize: parseInt(process.env.WEBHOOK_RETRY_BATCH, 10) || 25,
+    retryPollMs: parseBoundedPositiveInt(process.env.WEBHOOK_RETRY_POLL_MS, 5000, 100, 600000),
+    // #860 — operators need knobs for the retry worker's fan-out. The batch
+    // size bounds how many due retries a single tick pulls from the queue,
+    // and max attempts bounds how long a failing delivery is retried before
+    // it lands in the dead-letter queue.
+    retryBatchSize: parseBoundedPositiveInt(process.env.WEBHOOK_RETRY_BATCH, 25, 1, 500),
+    maxAttempts: parseBoundedPositiveInt(process.env.WEBHOOK_MAX_ATTEMPTS, 3, 1, 50),
     jsonMaxBytes: parseInt(process.env.WEBHOOK_JSON_MAX_BYTES, 10) || 65536,
     maxPerSubscriber: parseInt(process.env.WEBHOOK_MAX_PER_SUBSCRIBER, 10) || 100,
     rateLimit: {
@@ -543,7 +557,9 @@ function reload() {
     watchedAssets: reloadedWatchedAssets,
     webhooks: {
     ...config.webhooks,
-    maxAttempts: parseInt(process.env.WEBHOOK_MAX_ATTEMPTS, 10) || 3,
+    maxAttempts: parseBoundedPositiveInt(process.env.WEBHOOK_MAX_ATTEMPTS, 3, 1, 50),
+    retryPollMs: parseBoundedPositiveInt(process.env.WEBHOOK_RETRY_POLL_MS, 5000, 100, 600000),
+    retryBatchSize: parseBoundedPositiveInt(process.env.WEBHOOK_RETRY_BATCH, 25, 1, 500),
     retryBaseMs: parseInt(process.env.WEBHOOK_RETRY_BASE_MS, 10) || 30000,
     retryFactor: parseFloat(process.env.WEBHOOK_RETRY_FACTOR) || 2,
     timeoutMs: parseInt(process.env.WEBHOOK_TIMEOUT_MS, 10) || 5000,

@@ -11,6 +11,18 @@ function flattenZodIssues(error) {
   }, {});
 }
 
+/**
+ * Machine-readable field errors (#844): one `{ field, code }` entry per zod
+ * issue, where `code` is the zod issue code (e.g. `invalid_type`, `too_small`,
+ * `unrecognized_keys`).
+ */
+function toFieldErrorCodes(error) {
+  return error.issues.map((issue) => ({
+    field: issue.path.length > 0 ? issue.path.join(".") : "_root",
+    code: issue.code,
+  }));
+}
+
 function enforceStrictSchema(schema) {
   if (schema && typeof schema.strict === "function") {
     try {
@@ -32,6 +44,7 @@ function validate(schema, source = "body", options = { strict: true }) {
       return next(
         new AppError("VALIDATION_ERROR", "Validation failed", 400, {
           fields: flattenZodIssues(result.error),
+          errors: toFieldErrorCodes(result.error),
         }),
       );
     }
@@ -46,6 +59,7 @@ function validate(schema, source = "body", options = { strict: true }) {
 
 module.exports = {
   flattenZodIssues,
+  toFieldErrorCodes,
   validate,
   enforceStrictSchema,
 };

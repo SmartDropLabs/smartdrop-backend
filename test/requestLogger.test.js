@@ -86,6 +86,16 @@ describe("requestLogger middleware", () => {
     );
   });
 
+  test("includes the route template for parameterized requests", async () => {
+    const app = express();
+    app.use(requestLoggerMiddleware);
+    app.get("/users/:id", (req, res) => res.json({ id: req.params.id }));
+
+    await request(app).get("/users/user-123");
+
+    expect(logger.info.mock.calls[0][1].route).toBe("/users/:id");
+  });
+
   describe("slow request warning (#244)", () => {
     test("does not log a slow-request warning for a fast request", async () => {
       const app = buildApp();

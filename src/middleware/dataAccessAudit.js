@@ -69,7 +69,7 @@ class DataAccessAuditor {
   static log({ actor, action, resource, resourceId, endpoint, ip, details, result = 'success' }) {
     logger.info('[DATA_ACCESS]', {
       type: 'data_access',
-      actor: actor || 'unknown',
+      actor_id: actor || 'unknown',
       action,
       resource,
       resource_id: resourceId || null,

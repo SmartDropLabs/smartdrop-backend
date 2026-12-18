@@ -47,8 +47,19 @@ function docsCspMiddleware(_req, res, next) {
   next();
 }
 
+/**
+ * CSP_REPORT_ONLY (#838)
+ *
+ * When set to 'true', the policy is sent via Content-Security-Policy-Report-Only
+ * instead of the enforcing Content-Security-Policy header, so operators can roll
+ * out new directives and review violation reports without breaking clients.
+ */
 function cspMiddleware(_req, res, next) {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; report-uri /api/csp-report");
+  const headerName =
+    process.env.CSP_REPORT_ONLY === 'true'
+      ? 'Content-Security-Policy-Report-Only'
+      : 'Content-Security-Policy';
+  res.setHeader(headerName, "default-src 'self'; report-uri /api/csp-report");
   next();
 }
 

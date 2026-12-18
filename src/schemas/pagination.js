@@ -14,7 +14,18 @@ const paginatedResponseSchema = z.object({
   pagination: paginationSchema,
 });
 
+// Server-side ceiling for page size (#848): clients cannot request huge pages.
+const MAX_PAGE_SIZE = 100;
+
+function clampPageSize(value, fallback = 20) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(n, MAX_PAGE_SIZE);
+}
+
 module.exports = {
+  MAX_PAGE_SIZE,
+  clampPageSize,
   paginationSchema,
   paginatedResponseSchema,
 };

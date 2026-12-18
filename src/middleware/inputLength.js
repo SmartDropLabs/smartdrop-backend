@@ -10,6 +10,9 @@
 
 const DEFAULT_MAX_STRING_LENGTH = 5000;
 const DEFAULT_MAX_ARRAY_LENGTH = 100;
+// Per-field checks alone don't bound the request: many small fields (or a
+// long flat query string) can still add up to an oversized URL (#835).
+const DEFAULT_MAX_URL_LENGTH = 8192;
 
 /** Per-field maximum lengths for known fields. */
 const FIELD_MAX_LENGTHS = {
@@ -103,6 +106,7 @@ function inputLengthValidation(options = {}) {
   const {
     maxStringLength = DEFAULT_MAX_STRING_LENGTH,
     maxArrayLength = DEFAULT_MAX_ARRAY_LENGTH,
+    maxUrlLength = DEFAULT_MAX_URL_LENGTH,
     fields = {},
   } = options;
 
@@ -112,6 +116,14 @@ function inputLengthValidation(options = {}) {
 
   return (req, res, next) => {
     const errors = [];
+
+    // Validate the raw URL/query string length so a flood of small fields
+    // can't add up to an oversized request even though each one individually
+    // passes its per-field limit (#835).
+    const url = req.originalUrl || req.url || '';
+    if (url.length > maxUrlLength) {
+      errors.push(`url exceeds maximum length of ${maxUrlLength} (got ${url.length})`);
+    }
 
     // Validate body
     if (req.body && typeof req.body === 'object') {
@@ -145,5 +157,6 @@ module.exports = {
   FIELD_MAX_LENGTHS,
   DEFAULT_MAX_STRING_LENGTH,
   DEFAULT_MAX_ARRAY_LENGTH,
+  DEFAULT_MAX_URL_LENGTH,
   checkStringLengths,
 };

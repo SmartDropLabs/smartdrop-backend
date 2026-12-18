@@ -138,12 +138,19 @@ function getEffectiveRoles(role) {
 /**
  * Whether a user's role satisfies at least one of the required roles,
  * taking the role hierarchy into account (#704).
+ *
+ * Unrecognized roles are denied outright (#832): without this, a role that
+ * is not a key of ROLE_HIERARCHY (e.g. a typo, or `__proto__`/`constructor`,
+ * which resolve on a plain object even though they are not own keys) would
+ * fall through to a same-string comparison that denies by accident rather
+ * than by design, or could look up inherited `Object.prototype` members.
  * @param {string} userRole
  * @param {Array<string>} requiredRoles
  * @returns {boolean}
  */
 function hasRole(userRole, requiredRoles) {
   if (!userRole) return false;
+  if (!Object.prototype.hasOwnProperty.call(ROLE_HIERARCHY, userRole)) return false;
   const effective = getEffectiveRoles(userRole);
   return requiredRoles.some((role) => effective.has(role));
 }

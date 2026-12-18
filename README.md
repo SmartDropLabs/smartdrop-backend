@@ -1111,3 +1111,14 @@ Monitor logs for:
 ## License
 
 MIT
+
+## Database encryption key rotation (#794)
+
+Encrypted values carry the id of the key that wrote them (`enc:v2:<keyId>:...`), so rotation is done in steps:
+
+1. Add the new key material and set a new `DB_ENCRYPTION_KEY_ID` for it. Keep the previous key available so existing values stay readable.
+2. Deploy. New writes use the new key id; old rows are still decrypted with the key id they were written under.
+3. Re-encrypt existing rows with a one-off script that reads each value and writes it back.
+4. Once no row references the old key id, remove the old key material.
+
+Never delete the old key before step 3 finishes, or rows written under it become unreadable.

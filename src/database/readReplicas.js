@@ -58,6 +58,15 @@ class ReadReplicaRouter {
     // Replicas marked unhealthy. Keyed by object, so replicas that are not
     // in the set count as healthy and the set survives replica list changes.
     this.unhealthyReplicas = new WeakSet();
+    // #797 — read-your-writes: after a write, reads go to the primary for a
+    // short window so a lagging replica can't return stale data.
+    this.primaryStickyMs = options.primaryStickyMs ?? 2000;
+    this.lastWriteAt = 0;
+  }
+
+  /** Record that a write just happened, so reads prefer the primary briefly. */
+  markWrite() {
+    this.lastWriteAt = Date.now();
   }
 
   /**
@@ -118,7 +127,7 @@ class ReadReplicaRouter {
   getReplica() {
     if (!this.primary) this.init();
 
-    if (this.replicas.length === 0) {
+    if (this.replicas.length === 0 || Date.now() - this.lastWriteAt < this.primaryStickyMs) {
       return this.primary;
     }
 

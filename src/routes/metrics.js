@@ -1,3 +1,17 @@
+'use strict';
+
+// Issue #823 — re-wire the Express router onto the token-protected
+// metrics handler (src/metrics) so /metrics isn't exposed unauthenticated.
+const express = require('express');
+const {
+  metricsHandler,
+  requestMetricsMiddleware,
+  incCounter,
+} = require('../metrics');
+
+const router = express.Router();
+router.get('/metrics', metricsHandler);
+
 const METRIC_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const METRIC_SAMPLE_INTERVAL_MS = 60 * 1000; // 1 minute
 
@@ -134,3 +148,11 @@ function aggregate(metrics, interval) {
     })),
   };
 }
+
+module.exports = {
+  router,
+  requestMetricsMiddleware,
+  incCounter,
+  recordMetricSnapshot,
+  aggregate,
+};

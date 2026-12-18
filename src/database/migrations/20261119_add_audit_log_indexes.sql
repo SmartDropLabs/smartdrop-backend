@@ -28,3 +28,10 @@ COMMENT ON INDEX idx_audit_timestamp IS 'Optimizes time-range queries on audit l
 COMMENT ON INDEX idx_audit_resource IS 'Optimizes resource-specific audit lookups';
 COMMENT ON INDEX idx_audit_action IS 'Optimizes action-based audit reports with time ordering';
 COMMENT ON INDEX idx_audit_user_timestamp IS 'Optimizes user activity timeline queries';
+
+-- Rollback (run only when intentionally reverting this migration):
+-- DROP INDEX IF EXISTS idx_audit_user_timestamp;
+-- DROP INDEX IF EXISTS idx_audit_action;
+-- DROP INDEX IF EXISTS idx_audit_resource;
+-- DROP INDEX IF EXISTS idx_audit_timestamp;
+-- DROP INDEX IF EXISTS idx_audit_user;

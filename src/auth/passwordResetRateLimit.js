@@ -16,6 +16,12 @@ const passwordResetRateLimit = buildRateLimit({
 // In-memory fallback when redis is unavailable
 const userResetCounts = new Map();
 
+function requestIdentity(req) {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown-ip';
+  const email = req.body?.email || req.body?.userId || req.params?.userId || 'unknown-user';
+  return ip + ':' + String(email).trim().toLowerCase();
+}
+
 async function checkUserPasswordResetRateLimit(userId, maxAttempts = 3, windowSeconds = 3600) {
   if (!userId) return;
 
@@ -62,7 +68,7 @@ function userPasswordResetRateLimit(options = {}) {
 
   return async (req, res, next) => {
     try {
-      const userId = req.body?.userId || req.body?.email || req.params?.userId;
+      const userId = requestIdentity(req);
       if (userId) {
         await checkUserPasswordResetRateLimit(userId, maxAttempts, windowSeconds);
       }
@@ -77,4 +83,5 @@ module.exports = {
   passwordResetRateLimit,
   checkUserPasswordResetRateLimit,
   userPasswordResetRateLimit,
+  requestIdentity,
 };

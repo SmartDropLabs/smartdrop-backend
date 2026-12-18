@@ -69,6 +69,23 @@ class Semaphore {
       next.resolve();
     }
   }
+
+  /**
+   * Run `fn` while holding a permit, releasing it in a `finally` block so an
+   * exception (or a rejected promise) can never leak the permit (#867).
+   *
+   * @param {Function} fn - Async (or sync) work to run under the permit.
+   * @param {number} [timeoutMs] - Max time to wait for a permit.
+   * @returns {Promise<*>} Whatever `fn` resolves with.
+   */
+  async runExclusive(fn, timeoutMs = 0) {
+    const release = await this.acquire(timeoutMs);
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
 }
 
 module.exports = Semaphore;

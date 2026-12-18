@@ -98,11 +98,12 @@ async function fetchPrice(assetCode, issuer = null) {
 
   try {
     const client = getClient();
-    const lookupKey = market.id ? String(market.id) : market.symbol;
+    const normalizedSymbol = typeof market.symbol === 'string' ? market.symbol.toUpperCase() : market.symbol;
+    const lookupKey = market.id ? String(market.id) : normalizedSymbol;
     const response = await client.get('/cryptocurrency/quotes/latest', {
       headers: getRequestIdHeaders(),
       params: {
-        ...(market.id ? { id: market.id } : { symbol: market.symbol }),
+        ...(market.id ? { id: market.id } : { symbol: normalizedSymbol }),
         convert: 'USD',
       },
     });

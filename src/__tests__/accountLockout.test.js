@@ -66,4 +66,15 @@ describe('AccountLockout (#512)', () => {
     expect(lockout.isLocked('user1@test.com').locked).toBe(true);
     expect(lockout.isLocked('user2@test.com').locked).toBe(false);
   });
+
+  // #793
+  it('clears accumulated failures after a successful login', () => {
+    lockout.recordFailure('user@test.com');
+    lockout.recordFailure('user@test.com');
+    expect(lockout.getFailedAttempts('user@test.com')).toBe(2);
+    lockout.recordSuccess('user@test.com');
+    expect(lockout.getFailedAttempts('user@test.com')).toBe(0);
+    lockout.recordFailure('user@test.com');
+    expect(lockout.getFailedAttempts('user@test.com')).toBe(1);
+  });
 });

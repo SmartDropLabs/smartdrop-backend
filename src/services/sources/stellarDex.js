@@ -36,6 +36,7 @@ function issuedAsset(assetCode, issuer) {
 }
 
 function midpointFromOrderBook(orderBook) {
+  if (!orderBook || (!Array.isArray(orderBook.bids) && !Array.isArray(orderBook.asks))) return null;
   const bidPrice = orderBook.bids?.[0]?.price;
   const askPrice = orderBook.asks?.[0]?.price;
   const bestBid = bidPrice !== undefined ? parseFloat(bidPrice) : null;

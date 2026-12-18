@@ -12,11 +12,39 @@
 function escapeHtml(str) {
   if (str == null) return '';
   return String(str)
+    .replace(/\0/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * #862 — Escaping for HTML *attribute* context.
+ *
+ * Text-node escaping is not sufficient on its own when untrusted data lands
+ * inside an attribute value: attribute context has additional meta characters
+ * (backticks were treated as attribute delimiters by legacy IE, and `=` can
+ * help fabricate new attributes when quotes are mishandled upstream), and a
+ * NUL byte can truncate the value. This helper encodes all of those on top
+ * of the HTML specials so an attribute value can never break out of the
+ * attribute it was rendered into.
+ *
+ * In addition to the HTML specials, this also encodes backticks because
+ * Internet Explorer historically treated them as attribute delimiters.
+ *
+ * Always render attribute values inside double quotes:
+ *   `<a title="${escapeAttr(userInput)}">`
+ *
+ * @param {string|*} str - Value to escape for attribute context
+ * @returns {string} Attribute-safe escaped string
+ */
+function escapeAttr(str) {
+  if (str == null) return '';
+  return escapeHtml(str)
+    .replace(/`/g, '&#96;')
+    .replace(/=/g, '&#61;');
 }
 
 /**
@@ -53,6 +81,7 @@ function renderSafeErrorHtml({ title = 'Error', message = 'An error occurred', s
 }
 
 module.exports = {
+  escapeAttr,
   escapeHtml,
   renderSafeErrorHtml,
 };

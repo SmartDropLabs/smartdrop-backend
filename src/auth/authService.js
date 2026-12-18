@@ -103,6 +103,10 @@ async function loginUser(rawIdentifier, password, userStore) {
   );
 
   if (!identifier || !password) {
+    // Keep malformed and unknown-account attempts on the same password-hash
+    // path. This prevents the cheap early return from becoming an account
+    // enumeration oracle based on response timing.
+    await dummyVerify(typeof password === 'string' ? password : '');
     throw invalidCredentialsError;
   }
 

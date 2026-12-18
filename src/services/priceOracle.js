@@ -5,6 +5,7 @@ const coinmarketcap = require('./sources/coinmarketcap');
 const config = require('../config');
 const logger = require('../logger');
 const { CircuitBreaker } = require('../utils/circuitBreaker');
+const AppError = require('../errors/AppError');
 
 const CACHE_PREFIX = 'price:';
 const HISTORY_PREFIX = 'price:history:';
@@ -66,7 +67,11 @@ function getSourceCircuitStates() {
 }
 
 function median(values) {
-  if (values.length === 0) return null;
+  // #800 — an empty source list has no meaningful median; throw a typed error
+  // instead of returning null/0 that callers could mistake for a price.
+  if (values.length === 0) {
+    throw new AppError('PRICE_UNAVAILABLE', 'Cannot compute a median price from an empty source list');
+  }
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 0) {
@@ -294,7 +299,7 @@ async function doFetchFreshPrice(assetCode, issuer = null, redisUnavailable = fa
   const prices = sourceResults.map((r) => r.price);
   const quorumMet = sourcesAttempted.length >= config.price.minSources;
 
-  const aggregatedPrice = median(prices);
+  const aggregatedPrice = prices.length > 0 ? median(prices) : null;
 
   if (aggregatedPrice === null) {
     logger.warn('No price sources available', { assetCode, issuer });

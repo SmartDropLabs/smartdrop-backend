@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const cache = require('../services/cache');
 const logger = require('../logger');
+const { DEFAULT_TTL_SECONDS } = require('./constants');
 
 /**
  * Singleflight: in-process promise coalescing for concurrent calls.
@@ -157,7 +158,7 @@ function sleep(ms) {
  */
 async function fetchWithLock(key, fetcher, options = {}) {
   const {
-    ttlSeconds = 60,
+    ttlSeconds = DEFAULT_TTL_SECONDS,
     lockTtlMs = 5000,
     lockTimeoutMs = 3000,
     retryIntervalMs = 50,
@@ -278,7 +279,7 @@ async function fetchWithLock(key, fetcher, options = {}) {
  * Trigger an asynchronous background refresh under lock.
  */
 function triggerBackgroundRefresh(key, fetcher, options = {}) {
-  const { ttlSeconds = 60, lockTtlMs = 5000 } = options;
+  const { ttlSeconds = DEFAULT_TTL_SECONDS, lockTtlMs = 5000 } = options;
 
   // Fire and forget
   setImmediate(async () => {

@@ -4,6 +4,7 @@ const {
   redactInfo,
   setCustomRedactionRules,
   getCustomRedactionRules,
+  registerRedactionFields,
 } = require('../src/services/logRedaction');
 
 afterEach(() => {
@@ -46,5 +47,40 @@ describe('custom log redaction rules (#698)', () => {
 
   test('rejects a rule without a name', () => {
     expect(() => setCustomRedactionRules([{ pattern: /x/ }])).toThrow(/needs a non-empty name/);
+  });
+
+  test('redacts registered fields only for the matching route', () => {
+    registerRedactionFields('/payments/:id', ['customerRef']);
+
+    expect(redactInfo({
+      route: '/payments/:id',
+      customerRef: 'customer-123',
+      message: 'payment received',
+    })).toMatchObject({
+      customerRef: '[REDACTED]',
+      message: 'payment received',
+    });
+    expect(redactInfo({
+      route: '/health',
+      customerRef: 'customer-123',
+    }).customerRef).toBe('customer-123');
+  });
+
+  test('combines registrations for the same route', () => {
+    registerRedactionFields('/payments', ['customerRef']);
+    registerRedactionFields('/payments', ['accountRef']);
+
+    const out = redactInfo({
+      route: '/payments',
+      customerRef: 'customer-123',
+      accountRef: 'account-456',
+    });
+    expect(out.customerRef).toBe('[REDACTED]');
+    expect(out.accountRef).toBe('[REDACTED]');
+  });
+
+  test('validates route and field registrations', () => {
+    expect(() => registerRedactionFields('', ['token'])).toThrow(/non-empty route/);
+    expect(() => registerRedactionFields('/payments', [''])).toThrow(/non-empty field names/);
   });
 });

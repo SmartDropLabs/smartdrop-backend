@@ -292,6 +292,10 @@ async function saveEvent(event) {
 async function saveEvents(events) {
   if (!events || events.length === 0) return;
 
+  // #817 — the same event can appear twice in one batch on a retry/reorg
+  // overlap; keep the last copy per id so projections aren't applied twice.
+  events = [...new Map(events.map((event) => [event.id, event])).values()];
+
   const redis = cache.getClient();
   const pipeline = redis.pipeline();
   for (const event of events) {

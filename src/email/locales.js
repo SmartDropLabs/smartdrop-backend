@@ -99,6 +99,31 @@ const TEMPLATES = {
 const SUPPORTED_LOCALES = Object.keys(TEMPLATES);
 const DEFAULT_LOCALE = 'en';
 
+// Accept language-region BCP 47 tags supported by the registry. Keeping the
+// allowlist deliberately small prevents arbitrary keys from becoming locale
+// namespaces and keeps fallback behavior deterministic.
+const LOCALE_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?$/;
+
+function normalizeLocaleTag(locale) {
+  if (typeof locale !== 'string' || !LOCALE_TAG_PATTERN.test(locale)) {
+    throw new TypeError(`Invalid locale tag: ${locale}`);
+  }
+  return locale.toLowerCase();
+}
+
+/** Register a locale and its email templates at startup. */
+function registerLocale(locale, templates) {
+  const normalized = normalizeLocaleTag(locale);
+  if (!templates || typeof templates !== 'object' || Array.isArray(templates)) {
+    throw new TypeError(`Locale "${locale}" requires a template object`);
+  }
+  if (TEMPLATES[normalized]) {
+    throw new Error(`Locale "${locale}" is already registered`);
+  }
+  TEMPLATES[normalized] = Object.freeze({ ...templates });
+  return normalized;
+}
+
 /**
  * Resolve the best available locale.
  * Accepts BCP 47 tags (e.g. "fr-CA") — tries the full tag first, then the
@@ -167,4 +192,6 @@ module.exports = {
   resolveLocale,
   interpolate,
   buildEmail,
+  registerLocale,
+  normalizeLocaleTag,
 };

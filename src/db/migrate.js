@@ -22,6 +22,7 @@ const knexConfig = require('../../knexfile');
 const safety = require('./migrationSafety');
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
+const MIGRATION_ADVISORY_LOCK_ID = 736284628;
 
 function parseArgs(argv) {
   const args = argv.slice(2);
@@ -104,6 +105,17 @@ async function run() {
   let exitCode = 0;
 
   try {
+    const direction = command === 'down' ? 'down' : 'up';
+    let lockAcquired = false;
+    if (command !== 'status' && !isDryRun) {
+      try {
+        await knex.raw('SELECT pg_advisory_lock(?)', [MIGRATION_ADVISORY_LOCK_ID]);
+        lockAcquired = true;
+      } catch (_) {
+        // Non-PostgreSQL drivers rely on Knex's own migration lock.
+      }
+    }
+
     const inspected = safety.inspectMigrationDirectory(MIGRATIONS_DIR);
 
     if (command === 'status') {
@@ -128,12 +140,9 @@ async function run() {
     const preflight = await safety.preflightCheck(knex);
     preflight.warnings.forEach((warning) => print(`WARNING: ${warning}`));
 
-    const direction = command === 'down' ? 'down' : 'up';
     const destructiveOps = inspected
       .flatMap((entry) => entry.destructive.map((d) => d.operation));
 
-    const MIGRATION_ADVISORY_LOCK_ID = 736284628;
-    let lockAcquired = false;
     try {
       await knex.raw('SELECT pg_advisory_lock(?)', [MIGRATION_ADVISORY_LOCK_ID]);
       lockAcquired = true;

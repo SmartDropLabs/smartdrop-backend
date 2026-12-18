@@ -339,6 +339,14 @@ function csrfTokenHandler(req, res) {
   res.json({ csrf_token: token });
 }
 
+/** Rotate the session-bound token after authentication to prevent fixation. */
+function rotateCsrfToken(req, res) {
+  const token = generateCsrfToken(extractSessionId(req));
+  setCookie(res, CSRF_COOKIE_NAME, token, { req, sameSite: 'Strict', httpOnly: true, maxAgeMs: CSRF_COOKIE_MAX_AGE_MS });
+  res.setHeader('X-CSRF-Token', token);
+  return token;
+}
+
 /**
  * Backward compatibility with webhook-specific CSRF header check (#320).
  */
@@ -359,6 +367,7 @@ module.exports = {
   createCsrfProtectionMiddleware,
   csrfProtectionMiddleware: createCsrfProtectionMiddleware(),
   csrfTokenHandler,
+  rotateCsrfToken,
   CSRF_COOKIE_NAME,
   generateCsrfToken,
   verifyCsrfToken,

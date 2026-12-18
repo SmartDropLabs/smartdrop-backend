@@ -208,9 +208,24 @@ function makeLeaderAwareJob({ job, jobName, leaderElection, logger }) {
     return leaderElection;
   }
 
+  /**
+   * #813 — run `fn` only if this instance currently holds the leader lease,
+   * checked at call time. Closes the window between losing leadership and the
+   * next periodic check, so two instances never double-run the same work.
+   * Returns { ran, result }.
+   */
+  async function runIfLeader(fn) {
+    if (!leaderElection.isLeader()) {
+      logger.debug?.('Skipping job tick — not the leader', { job: jobName });
+      return { ran: false };
+    }
+    return { ran: true, result: await fn() };
+  }
+
   return {
     start,
     stop,
+    runIfLeader,
     getHealth,
     getLeaderElection,
     jobName,

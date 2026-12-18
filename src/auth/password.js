@@ -20,6 +20,24 @@ const logger = require('../logger');
 const BCRYPT_REGEX = /^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$/;
 const DUMMY_HASH = '$2b$12$e80yvX7c.189/Q9k22sHSe7.9Wz8b0fA34w5q8x0y7u3w2v1z4y5.';
 const BCRYPT_MAX_BYTES = 72;
+const MAX_HASH_ATTEMPTS_IN_FLIGHT = 4;
+let hashAttemptsInFlight = 0;
+const hashWaiters = [];
+
+async function acquireHashSlot() {
+  if (hashAttemptsInFlight < MAX_HASH_ATTEMPTS_IN_FLIGHT) {
+    hashAttemptsInFlight += 1;
+    return;
+  }
+  await new Promise((resolve) => hashWaiters.push(resolve));
+  hashAttemptsInFlight += 1;
+}
+
+function releaseHashSlot() {
+  hashAttemptsInFlight -= 1;
+  const next = hashWaiters.shift();
+  if (next) next();
+}
 
 // Attempt to load native bcrypt or bcryptjs if installed.
 // Per Requirement 1, if not installed, we fallback to Node.js crypto timing-safe engine
@@ -209,10 +227,10 @@ async function validatePasswordHistory(newPassword, recentHashes) {
  */
 async function hashPassword(password, cost = getCostFactor()) {
   validatePasswordLength(password);
+  await acquireHashSlot();
 
-  if (bcryptLib && typeof bcryptLib.hash === 'function') {
-    return bcryptLib.hash(password, cost);
-  }
+  try {
+    if (bcryptLib && typeof bcryptLib.hash === 'function') return await bcryptLib.hash(password, cost);
 
   // Fallback constant-time PBKDF2/scrypt formatted hash for environments
   // where bcrypt dependency has not yet been installed (Requirement 1).
@@ -220,7 +238,10 @@ async function hashPassword(password, cost = getCostFactor()) {
   const derived = crypto.pbkdf2Sync(password, salt, 2 ** (cost - 2), 24, 'sha256');
   const hashPart = derived.toString('base64').replace(/=/g, '').slice(0, 31);
   const costStr = String(cost).padStart(2, '0');
-  return `$2b$${costStr}$${salt}${hashPart}`;
+    return `$2b$${costStr}$${salt}${hashPart}`;
+  } finally {
+    releaseHashSlot();
+  }
 }
 
 /**

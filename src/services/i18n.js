@@ -128,9 +128,16 @@ function getLocale(req) {
  * @returns {string}
  */
 function translate(key, locale = DEFAULT_LOCALE) {
-  const localized = hasOwn(translations, locale) && hasOwn(translations[locale], key)
-    ? translations[locale][key]
-    : undefined;
+  // #855 — chain: exact locale (fr-CA) -> base language (fr) -> English -> key.
+  const base = typeof locale === 'string' ? locale.split('-')[0].toLowerCase() : locale;
+  const chain = locale === base ? [locale] : [locale, base];
+  let localized;
+  for (const candidate of chain) {
+    if (hasOwn(translations, candidate) && hasOwn(translations[candidate], key)) {
+      localized = translations[candidate][key];
+      break;
+    }
+  }
   if (localized) return localized;
 
   try {

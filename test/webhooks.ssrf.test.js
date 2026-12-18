@@ -157,3 +157,12 @@ describe('webhook test rate-limit aggregates per IP (#96)', () => {
     });
   });
 });
+
+describe('ssrfGuard blocked ranges (#803)', () => {
+  const { isPrivateIp } = require('../src/services/ssrfGuard');
+  it.each(['169.254.169.254', '169.254.0.1', '10.1.2.3', '172.16.5.5', '192.168.1.1', '127.0.0.1', '100.64.0.1'])(
+    'blocks %s',
+    (ip) => expect(isPrivateIp(ip)).toBe(true),
+  );
+  it('allows a public address', () => expect(isPrivateIp('8.8.8.8')).toBe(false));
+});

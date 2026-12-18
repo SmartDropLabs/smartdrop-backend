@@ -232,3 +232,14 @@ describe('Cache Stampede Protection (#518)', () => {
     });
   });
 });
+
+// #799 — a crashed worker must not hold the lock forever.
+describe('stampede lock expiry (#799)', () => {
+  it('acquires the lock with a PX ttl so it expires on its own', async () => {
+    const cache = require('../src/services/cache');
+    const set = jest.fn().mockResolvedValue('OK');
+    cache.getClient = jest.fn(() => ({ set }));
+    await acquireLock('k', { lockTtlMs: 1234 });
+    expect(set).toHaveBeenCalledWith('lock:k', expect.any(String), 'PX', 1234, 'NX');
+  });
+});

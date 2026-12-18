@@ -44,6 +44,21 @@ function requestBodyForLog(req) {
   }
 }
 
+/**
+ * Return the bounded Express route template used for metrics labels. Never use
+ * the concrete URL here: identifiers in paths would create an unbounded set of
+ * duration series.
+ */
+function routeTemplateForLog(req, res) {
+  if (req.route && req.route.path) {
+    const routePath = req.route.path instanceof RegExp
+      ? req.route.path.toString()
+      : req.route.path;
+    return `${req.baseUrl || ""}${routePath}`;
+  }
+  return res.statusCode === 404 ? "unmatched" : "unmatched";
+}
+
 function requestLoggerMiddleware(req, res, next) {
   const startedAt = process.hrtime.bigint();
   const requestPath = req.baseUrl + req.path;
@@ -51,6 +66,7 @@ function requestLoggerMiddleware(req, res, next) {
   res.on("finish", () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
     const roundedDurationMs = Math.round(durationMs * 100) / 100;
+    const route = routeTemplateForLog(req, res);
     const level =
       res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
 
@@ -60,6 +76,7 @@ function requestLoggerMiddleware(req, res, next) {
     logger[level]("HTTP request", {
       method: req.method,
       path: requestPath,
+      route,
       statusCode: res.statusCode,
       status: res.statusCode,
       durationMs: roundedDurationMs,
@@ -79,6 +96,7 @@ function requestLoggerMiddleware(req, res, next) {
       logger.warn("Slow request detected", {
         method: req.method,
         path: requestPath,
+        route,
         statusCode: res.statusCode,
         status: res.statusCode,
         durationMs: roundedDurationMs,
@@ -96,3 +114,4 @@ function requestLoggerMiddleware(req, res, next) {
 }
 
 module.exports = requestLoggerMiddleware;
+module.exports.routeTemplateForLog = routeTemplateForLog;

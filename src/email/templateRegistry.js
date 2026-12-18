@@ -1,5 +1,7 @@
 'use strict';
 
+const AppError = require('../errors/AppError');
+
 /**
  * Versioned email template registry (#679).
  *
@@ -60,14 +62,18 @@ function registerTemplateVersion(name, version, fields) {
 function getTemplateVersion(name, version) {
   const versions = registry.get(name);
   if (!versions || versions.size === 0) {
-    throw new Error(`Unknown email template "${name}"`);
+    throw new AppError(
+      'EMAIL_TEMPLATE_MISSING',
+      `Email template "${name}" is not registered`,
+    );
   }
 
   const resolved = version === undefined ? Math.max(...versions.keys()) : version;
   const fields = versions.get(resolved);
   if (!fields) {
     const available = [...versions.keys()].sort((a, b) => a - b).join(', ');
-    throw new Error(
+    throw new AppError(
+      'EMAIL_TEMPLATE_MISSING',
       `Email template "${name}" has no version ${resolved} (available: ${available})`,
     );
   }

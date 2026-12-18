@@ -30,6 +30,7 @@ const ERROR_CODES = Object.freeze({
   TIMEOUT: { statusCode: 504 },
   RATE_LIMITED: { statusCode: 429 },
   INTERNAL_ERROR: { statusCode: 500 },
+  EMAIL_TEMPLATE_MISSING: { statusCode: 500 },
   UPSTREAM_ERROR: { statusCode: 502 },
   SERVICE_UNAVAILABLE: { statusCode: 503 },
   DATABASE_CONFLICT: { statusCode: 409 },

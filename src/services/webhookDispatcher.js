@@ -310,12 +310,16 @@ async function getWebhookForAttempt(webhookId) {
  * `utils/circuitBreaker.js`) so tests can assert exact min/max bounds
  * rather than only "looks random".
  */
+const MAX_BACKOFF_MS = 60 * 60 * 1000; // 1 hour
+
 function backoffMs(attemptsCompleted, options = {}) {
   const random = options.random || Math.random;
   // Per-webhook overrides fall back to global config (#487).
   const base = options.retryBaseMs ?? config.webhooks.retryBaseMs;
   const factor = options.retryFactor ?? config.webhooks.retryFactor;
-  const deterministicDelay = base * factor ** (attemptsCompleted - 1);
+  // #806 — hard ceiling so a high attempt count or factor can't schedule absurd delays.
+  const maxDelay = options.retryMaxMs ?? config.webhooks.retryMaxMs ?? MAX_BACKOFF_MS;
+  const deterministicDelay = Math.min(base * factor ** (attemptsCompleted - 1), maxDelay);
   const half = deterministicDelay / 2;
   return half + random() * half;
 }

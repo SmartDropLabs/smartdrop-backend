@@ -219,3 +219,17 @@ describe('airdropExpiry job tick (#88)', () => {
     expect(mockDispatch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('airdropExpiry numeric normalization (#815)', () => {
+  test('compares a string expiry_ledger numerically, not lexicographically', async () => {
+    // As strings "99" > "150"; as numbers 99 <= 150, so the airdrop has expired.
+    mockAirdropsService.getCurrentLedger.mockResolvedValue(150);
+    mockScanIdsReturning([['drop_1']]);
+    mockAirdropsService.get.mockResolvedValue(draftAirdrop({ expiry_ledger: '99' }));
+    mockAirdropsService.markExpired.mockResolvedValue({ id: 'drop_1', status: 'expired', expiry_ledger: '99' });
+
+    await tick();
+
+    expect(mockAirdropsService.markExpired).toHaveBeenCalledTimes(1);
+  });
+});

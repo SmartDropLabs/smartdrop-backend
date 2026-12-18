@@ -253,6 +253,8 @@ async function runRetention(dryRunOrOptions = false) {
       dryRun: true,
       count: toDelete.length,
       wouldDelete: toDelete,
+      // #809 — a bounded sample for quick eyeballing alongside the counts.
+      samples: toDelete.slice(0, 10),
       report,
     };
   }

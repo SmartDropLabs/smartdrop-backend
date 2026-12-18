@@ -71,7 +71,10 @@ async function tick() {
       }
 
       if (!airdrop || airdropsService.TERMINAL_STATUSES.has(airdrop.status)) continue;
-      if (!airdrop.expiry_ledger || airdrop.expiry_ledger > currentLedger) continue;
+      // #815 — normalize both sides to numbers: event-sourced values arrive as
+      // strings, and mixed string/number comparison is not reliable.
+      const expiryLedger = Number(airdrop.expiry_ledger);
+      if (!expiryLedger || expiryLedger > Number(currentLedger)) continue;
 
       // Cheap pre-filter above avoids an unnecessary Lua round trip for the
       // (typically vast majority of) airdrops nowhere near expiry.

@@ -301,7 +301,25 @@ async function getOrSet(key, fetchFn, ttlSeconds = DEFAULT_TTL_SECONDS, options 
   return fetchWithLock(key, fetchFn, { ...options, ttlSeconds });
 }
 
+/**
+ * Build a namespaced cache key such as `price:XLM` or `user:42` (#851) so keys
+ * from different services cannot collide.
+ * @param {string} namespace - e.g. 'price', 'user'
+ * @param {...(string|number)} parts - key segments joined with ':'
+ * @returns {string}
+ */
+function namespacedKey(namespace, ...parts) {
+  if (typeof namespace !== 'string' || !/^[a-z][a-z0-9_-]*$/i.test(namespace)) {
+    throw new Error('cache namespace must be a non-empty alphanumeric string');
+  }
+  if (parts.length === 0 || parts.some((p) => p === undefined || p === null || p === '')) {
+    throw new Error('cache key requires at least one non-empty part');
+  }
+  return `${namespace}:${parts.join(':')}`;
+}
+
 module.exports = {
+  namespacedKey,
   get, mget, set, del, delMany, disconnect, getClient, isConnected,
   getCommandQueueLength, getConcurrencyStats, getCacheStats, getOrSet,
 };

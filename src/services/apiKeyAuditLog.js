@@ -136,7 +136,12 @@ async function getAllAuditLogs(limit = 100, offset = 0, trx) {
   }
 }
 
-const DEFAULT_RETENTION_DAYS = 90;
+// #850 — retention follows the shared data-retention policy: audit log entries
+// are kept AUDIT_LOG_RETENTION_DAYS days (default 90, see services/dataRetention).
+// The scheduled retention job and pruneAuditLogs() therefore use the same window.
+const DEFAULT_RETENTION_DAYS = Number(process.env.AUDIT_LOG_RETENTION_DAYS) > 0
+  ? Number(process.env.AUDIT_LOG_RETENTION_DAYS)
+  : 90;
 
 /**
  * Prune audit logs older than the retention threshold (#641).

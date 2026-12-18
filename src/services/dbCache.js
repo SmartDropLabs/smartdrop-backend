@@ -20,19 +20,39 @@ const MAX_CACHE_KEY_LENGTH = 256;
 // least recently used entry is deleted from Redis. Override with
 // DB_CACHE_MAX_ENTRIES.
 const MAX_TRACKED_ENTRIES = parseInt(process.env.DB_CACHE_MAX_ENTRIES, 10) || 10000;
+// Approximate byte budget for tracked entries (#852). Eviction is by whichever
+// bound is hit first. Override with DB_CACHE_MAX_BYTES.
+const MAX_TRACKED_BYTES = parseInt(process.env.DB_CACHE_MAX_BYTES, 10) || 50 * 1024 * 1024;
 // Insertion order is recency order: a key is re-inserted on every use.
+// Values are the approximate size in bytes of the cached result.
 const trackedKeys = new Map();
+let trackedBytes = 0;
+
+function approxBytes(value) {
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? 0 : Buffer.byteLength(json);
+  } catch (_err) {
+    return 0;
+  }
+}
 
 /**
  * Mark a cache key as most recently used, then evict the oldest tracked keys
  * while over the limit. A failed eviction is logged and does not fail the query.
  * @param {string} key
  */
-async function trackKey(key) {
+async function trackKey(key, bytes = 0) {
+  trackedBytes -= trackedKeys.get(key) || 0;
   trackedKeys.delete(key);
-  trackedKeys.set(key, true);
-  while (trackedKeys.size > MAX_TRACKED_ENTRIES) {
+  trackedKeys.set(key, bytes);
+  trackedBytes += bytes;
+  while (
+    trackedKeys.size > 1 &&
+    (trackedKeys.size > MAX_TRACKED_ENTRIES || trackedBytes > MAX_TRACKED_BYTES)
+  ) {
     const oldest = trackedKeys.keys().next().value;
+    trackedBytes -= trackedKeys.get(oldest) || 0;
     trackedKeys.delete(oldest);
     try {
       await cache.del(oldest);
@@ -107,7 +127,7 @@ async function cachedQuery(query, params = [], options = {}) {
       ...restOptions,
     }
   );
-  await trackKey(cacheKey);
+  await trackKey(cacheKey, approxBytes(result));
   return result;
 }
 
@@ -168,6 +188,7 @@ async function executeWriteAndInvalidate(id, writeOperation, entity = 'record') 
 module.exports = {
   cachedQuery,
   getTrackedKeyCount: () => trackedKeys.size,
+  getTrackedBytes: () => trackedBytes,
   invalidateQueryCache,
   generateCacheKey,
   invalidateRecord,

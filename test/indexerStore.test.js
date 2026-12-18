@@ -260,6 +260,21 @@ describe("indexer event store", () => {
     );
   });
 
+  test("saveEvents drops duplicate event ids within one batch (#817)", async () => {
+    const dup = baseEvent({
+      id: "evt-dup",
+      event_name: "recipient_added",
+      data: { airdrop_id: "drop-1", recipient: "GRECIPIENT", amount: "10" },
+    });
+
+    await eventStore.saveEvents([dup, { ...dup }]);
+
+    const setCalls = mockRedis.set.mock.calls.filter(
+      ([key]) => key === "indexer:contract_event:evt-dup",
+    );
+    expect(setCalls).toHaveLength(1);
+  });
+
   test("saveEvents skips claim projection reads for non-claim events (#386)", async () => {
     await eventStore.saveEvents([
       baseEvent({

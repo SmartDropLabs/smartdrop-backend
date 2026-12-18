@@ -155,6 +155,33 @@ describe('EventPoller', () => {
     );
   });
 
+  test('does not advance the cursor when saving the batch fails (#818)', async () => {
+    const server = {
+      getEvents: jest.fn(async () => ({ latestLedger: 25, events: [contractEvent()] })),
+    };
+    const store = {
+      getLastLedger: jest.fn(async () => null),
+      saveEvents: jest.fn(async () => {
+        throw new Error('write failed');
+      }),
+      advanceLastLedger: jest.fn(async () => true),
+    };
+    const poller = new EventPoller({
+      enabled: true,
+      contractId: 'CCONTRACT',
+      startLedger: 10,
+      pollLimit: 5,
+      server,
+      store,
+      logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+    });
+
+    await expect(poller.pollOnce()).rejects.toThrow('write failed');
+    // A crash/failure between the batch write and the cursor update replays the
+    // batch on the next poll instead of skipping it.
+    expect(store.advanceLastLedger).not.toHaveBeenCalled();
+  });
+
   test('skips polling when no contract id is configured', async () => {
     const poller = new EventPoller({
       enabled: true,

@@ -12,6 +12,10 @@ const { assertValidPriceData } = require('../validation/priceData');
 
 const router = express.Router();
 
+// #819 — short max-age (with a brief stale window) so clients and CDNs absorb
+// bursts without every request reaching the oracle at the same instant.
+const PRICE_CACHE_CONTROL = 'public, max-age=5, stale-while-revalidate=10';
+
 const validatePriceParams = validate(priceParamsSchema, 'params');
 const validatePriceQuery = validate(priceQuerySchema, 'query');
 const priceLimit = buildRateLimit({
@@ -40,6 +44,7 @@ router.get('/prices/:asset_code', validatePriceParams, validatePriceQuery, async
     }
 
     await alertsService.evaluateForAsset(normalizedCode, priceData.price_usd);
+    res.set('Cache-Control', PRICE_CACHE_CONTROL);
     return res.json(priceData);
   } catch (err) {
     return next(err);

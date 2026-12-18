@@ -42,6 +42,16 @@ function start() {
       return;
     }
 
+    // #814 — don't hammer sources that are already failing: when every source's
+    // circuit breaker is open, skip this tick and log why.
+    const circuitStates = priceOracle.getSourceCircuitStates?.() ?? [];
+    if (circuitStates.length > 0 && circuitStates.every((state) => state.open)) {
+      logger.warn('Skipping price refresh tick, all source circuits are open', {
+        sources: circuitStates.map((state) => state.name),
+      });
+      return;
+    }
+
     running = true;
     cycleStartedAt = Date.now();
     health.running = true;

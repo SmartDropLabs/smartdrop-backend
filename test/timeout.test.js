@@ -21,6 +21,13 @@ function buildApp() {
     }, 100);
   });
 
+  app.get('/streaming-slow', routeTimeout(20), (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.write('partial');
+    // Never calls res.end() — simulates a handler that is still writing
+    // past the timeout budget after headers have already gone out.
+  });
+
   app.use(errorHandler);
   return app;
 }
@@ -43,5 +50,9 @@ describe('routeTimeout middleware', () => {
       code: 'TIMEOUT',
       message: 'Route execution timed out',
     });
+  });
+
+  test('timeout after headers are already sent destroys the socket instead of hanging (#825)', async () => {
+    await expect(request(app).get('/streaming-slow')).rejects.toThrow();
   });
 });

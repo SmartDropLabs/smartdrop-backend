@@ -13,6 +13,7 @@ function isExemptPath(path) {
   return (
     path === '/health' ||
     path.startsWith('/health/') ||
+    path === '/healthz' ||
     path === '/metrics'
   );
 }

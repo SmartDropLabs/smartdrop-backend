@@ -198,6 +198,13 @@ router.patch(
     try {
       const webhookId = req.validated?.params?.id || req.params.id;
       const patch = req.validated.body;
+      // #821: schema validation only rejects *literal* private IPs; without
+      // this, a hostname that resolves to a private/internal address could
+      // be persisted via PATCH even though POST runs this same DNS-based
+      // check before create.
+      if (patch.url) {
+        await assertPublicTarget(patch.url);
+      }
       const updated = await webhookRepo.update(webhookId, patch);
       if (!updated)
         return next(

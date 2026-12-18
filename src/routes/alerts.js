@@ -4,6 +4,7 @@ const { validate } = require('../middleware/validate');
 const alertsService = require('../services/alerts');
 const logger = require('../logger');
 const AppError = require('../errors/AppError');
+const { requireApiKey } = require('../middleware/auth');
 const {
   alertCreateBodySchema,
   paginationQuerySchema,
@@ -12,6 +13,9 @@ const {
 
 const router = express.Router();
 const validateRouteIdParams = validate(routeIdParamsSchema, 'params');
+
+// Issue #822 — every /alerts path must require authentication.
+router.use('/alerts', requireApiKey({ scopes: ['alerts'] }));
 
 const { parsePagination, paginateResponse } = require('../utils/paginate');
 

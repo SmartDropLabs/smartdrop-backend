@@ -39,5 +39,9 @@ COPY --from=builder /app/openapi.yaml ./
 COPY --from=builder /app/public ./public
 COPY package*.json ./
 
+# Issue #829 — container should drop root; run as the built-in non-root user.
+RUN chown -R node:node /app
+USER node
+
 EXPOSE 4000
 CMD ["node", "src/index.js"]

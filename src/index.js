@@ -68,6 +68,7 @@ const { httpsEnforcementMiddleware } = require("./middleware/httpsEnforcement");
 const { negotiateVersion } = require("./middleware/apiVersion");
 const { DataAccessAuditor } = require("./middleware/dataAccessAudit");
 const healthRouter = require("./health");
+const { checkLiveness } = require("./health/healthCheck");
 const { registerJob } = require("./health/jobMonitor");
 
 const priceWebSocket = require("./ws/priceWebSocket");
@@ -175,6 +176,13 @@ async function readWebhookRetryQueueStats() {
 // #455 — Mount healthRouter for unauthenticated, rate-limit-exempt
 // lightweight liveness (/health/live) and dependency readiness (/health/ready) checks.
 app.use("/health", healthRouter);
+
+// #824 — conventional liveness probe path, kept separate from the combined
+// /health below: it must never fail on a DB/Redis blip, so it only calls
+// checkLiveness() and touches no dependency.
+app.get("/healthz", (req, res) => {
+  res.status(200).json(checkLiveness());
+});
 
 const healthRateLimit = buildRateLimit({
   windowSeconds: Math.floor(config.rateLimit.windowMs / 1000),

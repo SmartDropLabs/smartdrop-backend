@@ -32,6 +32,13 @@ function routeTimeout(timeoutMs = config.routeTimeoutMs || 30000) {
       if (!res.headersSent) {
         return next(new AppError('TIMEOUT', 'Route execution timed out', 504, { timeout_ms: timeoutMs }));
       }
+      // #825: headers already went out (e.g. a streaming response), so we
+      // can no longer send a typed error body — but the handler is still
+      // past budget. Destroy the socket instead of leaving the connection
+      // open indefinitely.
+      if (!res.writableEnded) {
+        res.destroy();
+      }
     }, timeoutMs);
 
     res.on('finish', cleanup);

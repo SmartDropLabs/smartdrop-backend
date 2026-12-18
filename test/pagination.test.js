@@ -50,3 +50,22 @@ describe('parsePagination', () => {
   });
 
 });
+
+// #848
+describe('page size cap', () => {
+  const { MAX_PAGE_SIZE, clampPageSize } = require('../src/schemas/pagination');
+
+  test('clampPageSize never exceeds the server max', () => {
+    expect(clampPageSize('100000')).toBe(MAX_PAGE_SIZE);
+    expect(clampPageSize('25')).toBe(25);
+  });
+
+  test('clampPageSize falls back for invalid input', () => {
+    expect(clampPageSize('abc')).toBe(20);
+    expect(clampPageSize('0')).toBe(20);
+  });
+
+  test('parsePagination caps limit at MAX_PAGE_SIZE by default', () => {
+    expect(parsePagination({ limit: '5000' }).limit).toBe(MAX_PAGE_SIZE);
+  });
+});

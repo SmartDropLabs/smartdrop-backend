@@ -1,4 +1,6 @@
-function parsePagination(query, { maxLimit = 100 } = {}) {
+const { MAX_PAGE_SIZE } = require('../schemas/pagination');
+
+function parsePagination(query, { maxLimit = MAX_PAGE_SIZE } = {}) {
   const page = Math.max(1, parseInt(query.page) || 1);
   const limit = Math.min(maxLimit, Math.max(1, parseInt(query.limit) || 20));
   const offset = (page - 1) * limit;

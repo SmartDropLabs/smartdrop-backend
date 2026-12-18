@@ -50,6 +50,7 @@ const cache = require('../services/cache');
 const logger = require('../logger');
 const webhookRepository = require('./webhookRepository');
 const dataRetention = require('../services/dataRetention');
+const { encodeCursor, decodeCursor } = require('../utils/stablePagination');
 
 const RETRY_QUEUE_KEY = 'webhooks:retries';
 const RECENT_DELIVERIES_LIMIT = 100;
@@ -257,6 +258,50 @@ async function listByWebhook(webhookId, limitOrOptions = 50, statusArg) {
   }
 }
 
+/**
+ * Cursor-paginated delivery history (#847). Offset paging degrades on large
+ * indexes; this walks the creation-time ZSET with a stablePagination cursor
+ * (score + id), so pages stay stable while new deliveries are written.
+ *
+ * @param {string} webhookId
+ * @param {{ cursor?: string|null, limit?: number, status?: string|null }} [options]
+ * @returns {Promise<{ items: object[], nextCursor: string|null, hasMore: boolean }>}
+ */
+async function listByWebhookCursor(webhookId, { cursor = null, limit = 50, status = null } = {}) {
+  const empty = { items: [], nextCursor: null, hasMore: false };
+  try {
+    const take = Math.max(1, Math.min(Math.trunc(Number(limit)) || 50, RECENT_DELIVERIES_LIMIT));
+    const redis = cache.getClient();
+    const index = status ? statusIndexKey(webhookId, status) : indexKey(webhookId);
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    const max = decoded ? decoded.sortValue : '+inf';
+    // Over-fetch to skip entries sharing the cursor score that were already served.
+    const raw = await redis.zrevrangebyscore(
+      index, max, '-inf', 'WITHSCORES', 'LIMIT', 0, take + RECENT_DELIVERIES_LIMIT + 1,
+    );
+    const entries = [];
+    for (let i = 0; i < raw.length; i += 2) {
+      entries.push({ id: raw[i], score: Number(raw[i + 1]) });
+    }
+    const unseen = decoded
+      ? entries.filter((e) => e.score < decoded.sortValue || (e.score === decoded.sortValue && e.id < decoded.rowId))
+      : entries;
+    const hasMore = unseen.length > take;
+    const page = unseen.slice(0, take);
+    if (page.length === 0) return empty;
+    const records = (await cache.mget(page.map((e) => key(e.id)))).filter(Boolean);
+    const last = page[page.length - 1];
+    return {
+      items: records,
+      nextCursor: hasMore ? encodeCursor(last.score, last.id) : null,
+      hasMore,
+    };
+  } catch (err) {
+    logger.error('deliveryRepository.listByWebhookCursor Redis error', { webhookId, error: err.message });
+    return empty;
+  }
+}
+
 async function scheduleRetry(deliveryId, nextRetryAtMs) {
   const redis = cache.getClient();
   await redis.zadd(RETRY_QUEUE_KEY, nextRetryAtMs, deliveryId);
@@ -302,6 +347,7 @@ module.exports = {
   findById,
   update,
   listByWebhook,
+  listByWebhookCursor,
   scheduleRetry,
   popDueRetries,
   countPendingRetries,

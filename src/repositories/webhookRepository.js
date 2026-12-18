@@ -16,6 +16,10 @@
  *     created_at   timestamptz not null default now(),
  *     updated_at   timestamptz not null default now()
  *   )
+ *
+ * Retry worker scan (#846): retry scheduling is tracked per delivery, so the
+ * backing index is (status, next_retry_at) on webhook_deliveries — see
+ * src/database/migrations/20261120_add_webhook_retry_index.sql.
  */
 
 const crypto = require('crypto');

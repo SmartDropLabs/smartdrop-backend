@@ -154,4 +154,32 @@ function requestValidationMiddleware(req, res, next) {
   next();
 }
 
+/**
+ * Optional strict mode for mutating routes (#845). Returns middleware that
+ * checks the JSON body against an allow-list of field names:
+ * - STRICT_REQUESTS=true  -> reject unknown fields with VALIDATION_ERROR
+ * - STRICT_REQUESTS=strip -> silently remove unknown fields
+ * - unset / anything else -> no-op (default behaviour is unchanged)
+ *
+ * @param {string[]} allowedFields
+ */
+function strictFields(allowedFields) {
+  const allowed = new Set(allowedFields);
+  return (req, _res, next) => {
+    const mode = process.env.STRICT_REQUESTS;
+    const body = req.body;
+    if ((mode !== 'true' && mode !== 'strip') || !body || typeof body !== 'object' || Array.isArray(body)) {
+      return next();
+    }
+    const unknown = Object.keys(body).filter((key) => !allowed.has(key));
+    if (unknown.length === 0) return next();
+    if (mode === 'strip') {
+      for (const key of unknown) delete body[key];
+      return next();
+    }
+    return next(new AppError('VALIDATION_ERROR', 'Request contains unknown fields', 400, { unknown_fields: unknown }));
+  };
+}
+
 module.exports = requestValidationMiddleware;
+module.exports.strictFields = strictFields;

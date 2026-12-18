@@ -167,6 +167,27 @@ function getErrorGroup(fingerprint) {
   return errorGroups.get(fingerprint) || null;
 }
 
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const STELLAR_ADDRESS_RE = /\b[GM][A-Z2-7]{55,68}\b/g;
+
+/**
+ * Remove emails and Stellar addresses from any string inside a value before it
+ * is sent to the error tracker (#854). Returns a scrubbed copy; the input is
+ * not mutated.
+ * @param {*} value
+ * @returns {*}
+ */
+function scrubPii(value, depth = 0) {
+  if (typeof value === 'string') {
+    return value.replace(EMAIL_RE, '[email]').replace(STELLAR_ADDRESS_RE, '[address]');
+  }
+  if (depth > 5 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((v) => scrubPii(v, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) out[k] = scrubPii(v, depth + 1);
+  return out;
+}
+
 function captureException(error, context = {}) {
   if (!error) return null;
 
@@ -177,7 +198,7 @@ function captureException(error, context = {}) {
   if (initialized) {
     return Sentry.captureException(error, {
       level: SENTRY_LEVEL_MAP[severity],
-      extra: { ...context, fingerprint, severity },
+      extra: scrubPii({ ...context, fingerprint, severity }),
       fingerprint: [fingerprint],
     });
   }
@@ -214,7 +235,7 @@ function captureMessage(message, level = 'info', context = {}) {
   if (!message) return null;
 
   if (initialized) {
-    return Sentry.captureMessage(message, { level, extra: context });
+    return Sentry.captureMessage(scrubPii(message), { level, extra: scrubPii(context) });
   }
   return null;
 }
@@ -228,6 +249,7 @@ module.exports = {
   captureException,
   captureMessage,
   hashError,
+  scrubPii,
   incrementGroup,
   getErrorGroup,
   classifyError,

@@ -5,6 +5,15 @@
  *
  * Sanitizes user-supplied inputs to prevent SQL injection attacks.
  * Escapes special characters and rejects obviously malicious patterns.
+ *
+ * IMPORTANT (#836): this deny-list is a defense-in-depth layer, not the
+ * primary defense, and it is bypassable (e.g. encodings, comments, or
+ * injection shapes the patterns don't anticipate). The actual defense
+ * against SQL injection is parameterized queries — every query in this
+ * codebase must use knex bindings (`?`/named placeholders or the query
+ * builder) rather than string-concatenating user input into SQL. Code
+ * review must flag any string-concatenated SQL on sight, regardless of
+ * whether this middleware also runs on the request.
  */
 
 const SQL_INJECTION_PATTERNS = [

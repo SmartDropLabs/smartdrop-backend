@@ -6,6 +6,7 @@ const { pipeline } = require('stream/promises');
 const winston = require('winston');
 const DailyRotateFile = require('winston-daily-rotate-file');
 const logger = require('../logger');
+const { redactFormat } = require('../services/logRedaction');
 
 /**
  * Rotation settings for the dedicated audit log file (#620). Audit records
@@ -35,10 +36,13 @@ let auditFileLogger;
 function getAuditFileLogger() {
   if (auditFileLogger === undefined) {
     const options = auditRotationOptions();
+    // redactFormat() strips password/secret/token/etc. fields (#833) — this
+    // dedicated file previously bypassed the redaction the main `logger`
+    // applies, so admin-action details containing secrets went to disk as-is.
     auditFileLogger = options
       ? winston.createLogger({
         level: 'info',
-        format: winston.format.combine(winston.format.timestamp(), winston.format.json()),
+        format: winston.format.combine(winston.format.timestamp(), redactFormat(), winston.format.json()),
         transports: [new DailyRotateFile(options)],
       })
       : null;

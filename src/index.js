@@ -135,6 +135,9 @@ app.use(
     contentSecurityPolicy: {
       useDefaults: false,
       directives: API_CSP_DIRECTIVES,
+      // #838 — CSP_REPORT_ONLY lets operators roll out policy changes via
+      // Content-Security-Policy-Report-Only before enforcing them.
+      reportOnly: process.env.CSP_REPORT_ONLY === "true",
     },
     referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     xContentTypeOptions: true,

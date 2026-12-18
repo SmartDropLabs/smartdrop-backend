@@ -79,6 +79,12 @@ Registers subscriber endpoints for SmartDrop lifecycle events and delivers signe
 - Delivery records expire after 30 days to keep Redis usage bounded
 - Dead-letter storage after retry exhaustion
 
+**Incoming webhook signature verification** (`src/middleware/webhookSignature.js`):
+Any route guarded by `webhookSignatureMiddleware` requires the caller to send:
+- `X-Webhook-Signature` — `sha256=<hex HMAC-SHA256 digest>` of `<timestamp>.<raw request body>`, computed with the configured webhook secret
+- `X-Webhook-Timestamp` — Unix timestamp (seconds or milliseconds) the signature was generated at; the legacy header name `X-Request-Timestamp` is also accepted
+- Requests are rejected if the timestamp is missing, malformed, or more than 5 minutes from the server's clock (replay protection)
+
 ### Airdrop Lifecycle & On-Chain Status
 
 **Important:** `POST /api/v1/airdrops` creates an off-chain bookkeeping record

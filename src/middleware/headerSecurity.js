@@ -33,9 +33,10 @@ function headerSecurityMiddleware(_req, res, next) {
     return originalSetHeader(name, value);
   };
 
-  // Enforce HSTS and clickjacking protection for all responses (#653, #711)
+  // Enforce HSTS, clickjacking, and MIME-sniffing protection for all responses (#653, #711, #839)
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   next();
 }

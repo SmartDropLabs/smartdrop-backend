@@ -25,6 +25,14 @@ const RETRYABLE_ERROR_CODES = [
   "40P01", // PostgreSQL: deadlock_detected
 ];
 
+// #796 — non-idempotent writes may only be retried after errors where the
+// database guarantees the statement did not take effect.
+const SAFE_WRITE_RETRY_CODES = ["40001", "40P01", "ER_LOCK_DEADLOCK"];
+
+function isSafeWriteRetry(err) {
+  return !!err && SAFE_WRITE_RETRY_CODES.includes(String(err.code || "").toUpperCase());
+}
+
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_BASE_DELAY_MS = 100;
 const DEFAULT_MAX_DELAY_MS = 5000;
@@ -145,6 +153,7 @@ async function queryWithRetry(queryFn, options = {}) {
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     maxDelayMs = DEFAULT_MAX_DELAY_MS,
     skipCircuitBreaker = false,
+    isWrite = false,
   } = options;
 
   // Check circuit breaker before attempting query
@@ -167,7 +176,7 @@ async function queryWithRetry(queryFn, options = {}) {
     } catch (err) {
       lastError = err;
 
-      if (attempt === maxRetries || !isRetryableError(err)) {
+      if (attempt === maxRetries || !(isWrite ? isSafeWriteRetry(err) : isRetryableError(err))) {
         recordFailure();
         throw err;
       }
@@ -199,6 +208,7 @@ async function queryWithRetry(queryFn, options = {}) {
 module.exports = {
   queryWithRetry,
   isRetryableError,
+  isSafeWriteRetry,
   isCircuitOpen,
   recordSuccess,
   recordFailure,

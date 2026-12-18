@@ -13,6 +13,7 @@
  */
 
 const crypto = require('crypto');
+const { requestContext } = require('./requestId');
 
 const TRACE_HEADER = 'traceparent';
 const TRACE_RESPONSE_HEADER = 'x-trace-id';
@@ -49,6 +50,12 @@ function tracingMiddleware(req, res, next) {
   req.traceId = traceId;
   req.spanId = spanId;
   req.traceparent = buildTraceparent(traceId, spanId);
+
+  // Issue #843: stamp the trace id onto the request's AsyncLocalStorage
+  // context (set up by requestIdMiddleware) so every log line emitted while
+  // handling this request carries it, the same way requestId already does.
+  const store = requestContext.getStore();
+  if (store) store.traceId = traceId;
 
   // Propagate trace context on outbound responses
   res.setHeader(TRACE_HEADER, req.traceparent);

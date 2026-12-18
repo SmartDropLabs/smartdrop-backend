@@ -12,6 +12,7 @@ let directory;
 beforeAll(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'smartdrop-static-'));
   fs.writeFileSync(path.join(directory, 'app.js'), 'console.log("app");');
+  fs.writeFileSync(path.join(directory, 'app.3f8a9c2d.js'), 'console.log("app");');
 });
 
 afterAll(() => {
@@ -48,6 +49,17 @@ describe('static assets', () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('https://cdn.example.com/assets/app.js?v=1');
+  });
+
+  test('caches fingerprinted (hashed) assets as immutable for one year', async () => {
+    const res = await request(buildApp({
+      directory,
+      cdnBaseUrl: '',
+      maxAgeSeconds: 3600,
+    })).get('/static/app.3f8a9c2d.js');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 
   test('does not redirect paths that escape the asset root', async () => {

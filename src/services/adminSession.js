@@ -520,4 +520,5 @@ module.exports = {
   invalidateOldestSession,
   enforceConcurrentSessionLimit,
   login,
+  isExpired,
 };

@@ -29,6 +29,7 @@ const {
   buildApiKeyRateLimit,
 } = require("./middleware/rateLimit");
 const { requestIdMiddleware } = require("./middleware/requestId");
+const { tracingMiddleware } = require("./middleware/tracing");
 const { headerSecurityMiddleware } = require("./middleware/headerSecurity");
 const { securityHeadersMiddleware } = require("./middleware/securityHeaders");
 const {
@@ -109,7 +110,11 @@ const app = express();
 // protocol when behind a load balancer/reverse proxy. Default is `false`
 // (explicit, to avoid rate-limit/IP spoofing if ever used). The config
 // exposes TRUST_PROXY; enable only if the deployment is proxy-fronted.
-if (typeof config.trustProxy === 'boolean') {
+// Issue #840 — config.trustProxy can also be a non-boolean Express setting
+// (e.g. the production default 'loopback', or a hop count/IP list), so a
+// strict `typeof === 'boolean'` check left trust proxy unset in production,
+// causing req.secure to stay false behind a TLS-terminating proxy.
+if (config.trustProxy !== undefined) {
   app.set('trust proxy', config.trustProxy);
 }
 let server = {
@@ -121,6 +126,9 @@ let server = {
 app.use(headerSecurityMiddleware);
 app.use(securityHeadersMiddleware);
 app.use(requestIdMiddleware);
+// Issue #843: W3C traceparent propagation; must run after requestIdMiddleware
+// so it can stamp the trace id onto the request's logging context.
+app.use(tracingMiddleware);
 app.use(requestLoggerMiddleware);
 app.use(requestMetricsMiddleware);
 // #468 — Enforce HTTPS early before payload parsing or route processing.

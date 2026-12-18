@@ -49,6 +49,9 @@ const requestIdFormat = winston.format((info) => {
   if (info.request_id === undefined) info.request_id = requestId;
   if (info.correlationId === undefined) info.correlationId = requestId;
   if (info.correlation_id === undefined) info.correlation_id = requestId;
+  // Issue #843: emit the W3C trace id (set by tracingMiddleware) on every
+  // log line for the request, when distributed tracing is in play.
+  if (store?.traceId && info.traceId === undefined) info.traceId = store.traceId;
   return info;
 });
 

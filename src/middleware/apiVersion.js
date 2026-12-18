@@ -13,7 +13,11 @@
  */
 
 const SUPPORTED_VERSIONS = ['1'];
-const DEFAULT_VERSION = SUPPORTED_VERSIONS[SUPPORTED_VERSIONS.length - 1];
+// Issue #842: the default must be declared explicitly rather than derived
+// from array order/position, so adding/reordering SUPPORTED_VERSIONS can
+// never silently change which version a client gets when it sends no signal.
+const DEFAULT_API_VERSION = '1';
+const DEFAULT_VERSION = DEFAULT_API_VERSION;
 const VENDOR_PREFIX = 'application/vnd.smartdrop.v';
 const MIN_SUPPORTED_VERSION = '1'; // Issue #657: Minimum supported version for deprecation warnings
 
@@ -93,4 +97,5 @@ module.exports = {
   parsePathVersion,
   SUPPORTED_VERSIONS,
   DEFAULT_VERSION,
+  DEFAULT_API_VERSION,
 };

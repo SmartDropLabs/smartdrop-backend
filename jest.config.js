@@ -19,4 +19,5 @@ module.exports = {
   transformIgnorePatterns: [
     "^(?!.*(@noble|uint8array-extras)).*node_modules.*",
   ],
+  collectCoverageFrom: ["src/services/**/*.js"],
 };

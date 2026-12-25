@@ -429,3 +429,20 @@ Be respectful and inclusive. We're all here to build something great together.
 ---
 
 **Thank you for contributing to SmartDrop!** 🎉
+
+## Running tests and lint
+
+From the repository root:
+
+```bash
+# Run the full test suite (Jest)
+npm test
+
+# Run a single test file / suite
+npx jest path/to/file.test.js
+
+# Filter tests by name
+npx jest -t "test name pattern"
+```
+
+> **Note:** No `lint` script is currently configured in `package.json`; check formatting and conventions manually against surrounding files.
